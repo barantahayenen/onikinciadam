@@ -1,0 +1,6 @@
+index.html
+uyelik.js
+arma.png
+cevre.json
+sarki_efkar.mp3
+sarki_ates.mp3

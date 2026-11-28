@@ -79,7 +79,7 @@ const kok = document.getElementById('uyelik');
 kok.innerHTML = `
 <div class="u-ust">
   <div class="u-sayac" id="uSayac"><i></i><span id="uCanli">0</span> kişi şu an statta · <span id="uUye">0</span> üye</div>
-  <div style="display:flex;gap:6px"><button id="uYonBtn" style="display:none" title="Yönetim paneli">🛠</button><button id="uGiydirBtn" style="display:none">👕</button><button id="uSohbetBtn">💬 Sohbet</button><button id="uGirisBtn" class="ana">Kayıt ol / Giriş</button></div>
+  <div style="display:flex;gap:6px"><button id="uSesBtn" style="display:none" title="Tezahürat sesi">🔊</button><button id="uYonBtn" style="display:none" title="Yönetim paneli">🛠</button><button id="uGiydirBtn" style="display:none">👕</button><button id="uSohbetBtn">💬 Sohbet</button><button id="uGirisBtn" class="ana">Kayıt ol / Giriş</button></div>
 </div>
 <div class="u-duyuru" id="uDuyuru"><b>📢</b><span id="uDuyuruYazi"></span></div>
 <div class="u-hareket" id="uHareket"></div>
@@ -95,7 +95,8 @@ kok.innerHTML = `
   <h4>SOHBET</h4>
   <div class="secim"><button id="ySohbet"></button><button id="yTemizle">🧹 Son mesajları sil</button></div>
   <h4>STAT</h4>
-  <div class="secim"><button id="yIsik"></button></div><div class="secim" style="margin-top:6px"><button id="yIsci"></button><button id="ySulama"></button></div>
+  <div class="secim"><button id="yIsik"></button></div>
+  <h4>TEZAHÜRAT (herkeste aynı anda çalar)</h4><div class="secim" id="ySes"></div><div class="secim" style="margin-top:6px"><button id="yIsci"></button><button id="ySulama"></button></div>
   <h4>ŞİKÂYETLER</h4><div class="liste" id="ySikayet"></div>
   <h4>SUSTURULANLAR</h4><div class="liste" id="ySustur"></div>
   <button id="yKapat" class="ana" style="width:100%;margin-top:16px">Kapat</button>
@@ -302,7 +303,7 @@ const koltuk = new Map();   // n → {u,a}
 const uidN = new Map();     // uid → n
 const cevrimici = new Set();// uid
 let ben = null, benN = null, benAd = null, yonetici = false;
-const AYAR = {ortam: 'gunduz', duyuru: '', sohbetKapali: false, isci: true, sulama: true, isik: false}; // yönetici ayarları (ayar/…)
+const AYAR = {ortam: 'gunduz', duyuru: '', sohbetKapali: false, isci: true, sulama: true, isik: false, ses: 0, parca: 'efkar'}; // yönetici ayarları (ayar/…)
 const figSira = [];         // figür sırası → n
 const nFig = new Map();     // n → figür sırası
 const SIFIR = new THREE.Vector3(0, 0, 0), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), renk = new THREE.Color(), renk2 = new THREE.Color();
@@ -645,8 +646,8 @@ yazmaDurumu();
 const ORTAM_AD = {gunduz: 'Gündüz', gece: 'Gece', otomatik: 'Otomatik'};
 onValue(ref(db, 'ayar'), s => {
   const v = s.val() || {};
-  AYAR.ortam = v.ortam || 'gunduz'; AYAR.duyuru = v.duyuru || ''; AYAR.sohbetKapali = v.sohbetKapali === true; AYAR.isci = v.isci !== false; AYAR.sulama = v.sulama !== false; AYAR.isik = v.efekt?.isik === true;
-  window.__ORTAM?.(AYAR.ortam); window.__EFEKT?.('isci', AYAR.isci); window.__EFEKT?.('sulama', AYAR.sulama); window.__EFEKT?.('isik', AYAR.isik);
+  AYAR.ortam = v.ortam || 'gunduz'; AYAR.duyuru = v.duyuru || ''; AYAR.sohbetKapali = v.sohbetKapali === true; AYAR.isci = v.isci !== false; AYAR.sulama = v.sulama !== false; AYAR.isik = v.efekt?.isik === true; AYAR.ses = typeof v.efekt?.ses === 'number' ? v.efekt.ses : 0; AYAR.parca = PARCA[v.efekt?.sesParca] ? v.efekt.sesParca : 'efkar';
+  window.__ORTAM?.(AYAR.ortam); window.__EFEKT?.('isci', AYAR.isci); window.__EFEKT?.('sulama', AYAR.sulama); window.__EFEKT?.('isik', AYAR.isik); sesUygula();
   $('uDuyuruYazi').textContent = AYAR.duyuru; ac('uDuyuru', !!AYAR.duyuru);
   yazmaDurumu(); yonetimCiz();
 }, e => console.warn('ayar', e));
@@ -664,6 +665,7 @@ function yonetimCiz() {
   if (document.activeElement !== $('yDuyuru')) $('yDuyuru').value = AYAR.duyuru;
   $('ySohbet').textContent = AYAR.sohbetKapali ? '🔒 Sohbet kapalı → aç' : '💬 Sohbet açık → kapat'; $('ySohbet').classList.toggle('sec', AYAR.sohbetKapali);
   $('yIsik').textContent = AYAR.isik ? '🎆 Işık şovu açık → kapat' : '🎆 Işık şovunu başlat'; $('yIsik').classList.toggle('sec', AYAR.isik);
+  $('ySes').innerHTML = Object.entries(PARCA).map(([k, p]) => `<button data-p="${k}" class="${AYAR.ses && AYAR.parca === k ? 'sec' : ''}">${AYAR.ses && AYAR.parca === k ? '⏹ ' : '🎵 '}${p.ad}</button>`).join('');
   $('yIsci').textContent = '🦺 Görevliler: ' + (AYAR.isci ? 'açık' : 'kapalı'); $('yIsci').classList.toggle('sec', AYAR.isci);
   $('ySulama').textContent = '💦 Çim sulama: ' + (AYAR.sulama ? 'açık' : 'kapalı'); $('ySulama').classList.toggle('sec', AYAR.sulama);
   // şikâyetler
@@ -688,6 +690,10 @@ $('yDuyuruYay').onclick = () => { const d = $('yDuyuru').value.trim().replace(/\
 $('yDuyuruKaldir').onclick = () => { $('yDuyuru').value = ''; ayarYaz('duyuru', null, 'Duyuru kaldırıldı.'); };
 $('ySohbet').onclick = () => ayarYaz('sohbetKapali', !AYAR.sohbetKapali, AYAR.sohbetKapali ? 'Sohbet açıldı.' : 'Sohbet kapatıldı.');
 $('yIsik').onclick = () => ayarYaz('efekt/isik', !AYAR.isik, AYAR.isik ? 'Işık şovu kapandı.' : 'Işık şovu başladı (herkeste).');
+$('ySes').onclick = async e => { const k = e.target.closest('button')?.dataset.p; if (!k) return;
+  const dur = AYAR.ses && AYAR.parca === k;
+  try { await update(ref(db, 'ayar/efekt'), dur ? {ses: 0} : {ses: serverTimestamp(), sesParca: k}); toast(dur ? 'Tezahürat durdu.' : PARCA[k].ad + ' başladı (herkeste).'); }
+  catch (er) { console.warn(er); toast('Kaydedilemedi (yetki?).'); } };
 $('yIsci').onclick = () => ayarYaz('isci', !AYAR.isci);
 $('ySulama').onclick = () => ayarYaz('sulama', !AYAR.sulama);
 $('yTemizle').onclick = async () => { const n = mesajlar.size; if (!n) { toast('Silinecek mesaj yok.'); return; } if (!confirm(`Sohbetteki son ${n} mesaj herkes için silinsin mi?`)) return;
@@ -703,5 +709,27 @@ $('uYon').onclick = async e => { const b = e.target.closest('button'); if (!b) r
   } catch (er) { console.warn(er); toast('Yapılamadı (yetki?).'); }
   yonetimCiz(); };
 
+/* ---------------- v0.20: tezahürat sesi — yönetici başlatır, herkeste aynı yerden çalar (döngü); ziyaretçi kendi sesini kısabilir ---------------- */
+let sunucuFark = 0; onValue(ref(db, '.info/serverTimeOffset'), s => { sunucuFark = s.val() || 0; });
+const PARCA = {efkar: {ad: 'Sen Benim Her Gece Efkârım', dosya: 'sarki_efkar.mp3', sure: 97.12}, ates: {ad: 'Ateşini Yolla Bana', dosya: 'sarki_ates.mp3', sure: 119.67}};
+const ses = new Audio(); ses.loop = true; ses.preload = 'none';
+let sesKapali = false; try { sesKapali = localStorage.getItem('oa_ses') === '0'; } catch (e) {}
+let sesBekliyor = false; // tarayıcı izin vermedi: ilk dokunuşta başlat
+function sesYer() { const d = ses.duration || PARCA[AYAR.parca].sure; return (((Date.now() + sunucuFark - AYAR.ses) / 1000) % d + d) % d; }
+function sesUygula() {
+  const btn = $('uSesBtn'); btn.style.display = AYAR.ses ? 'block' : 'none'; btn.textContent = sesKapali ? '🔇' : '🔊'; btn.classList.toggle('kirmizi', !!AYAR.ses && !sesKapali && !sesBekliyor);
+  if (!AYAR.ses || sesKapali) { ses.pause(); sesBekliyor = false; return; }
+  const dosya = PARCA[AYAR.parca].dosya; if (!ses.src.endsWith(dosya)) { ses.src = dosya; ses.load(); }
+  const basla = () => { try { ses.currentTime = sesYer(); } catch (e) {} ses.play().then(() => { sesBekliyor = false; sesUygulaBtn(); sesEsitle(); }).catch(() => { sesBekliyor = true; sesUygulaBtn(); toast('🎵 Statta tezahürat var — dinlemek için ekrana dokun', 4000); }); };
+  if (ses.readyState >= 1) basla(); else ses.addEventListener('loadedmetadata', basla, {once: true});
+}
+function sesEsitle() { if (!AYAR.ses || sesKapali || ses.paused) return; const f = sesYer() - ses.currentTime, d = ses.duration || 1; if (Math.min(Math.abs(f), d - Math.abs(f)) > 1.2) { try { ses.currentTime = sesYer(); } catch (e) {} } }
+setInterval(sesEsitle, 4000); // geç yüklenen/atlayan ses herkesle aynı yere çekilir
+function sesUygulaBtn() { $('uSesBtn').classList.toggle('kirmizi', !!AYAR.ses && !sesKapali && !sesBekliyor); }
+addEventListener('pointerdown', () => { if (sesBekliyor && AYAR.ses && !sesKapali) sesUygula(); }, true);
+$('uSesBtn').onclick = () => { sesKapali = !sesKapali; try { localStorage.setItem('oa_ses', sesKapali ? '0' : '1'); } catch (e) {} sesBekliyor = false; sesUygula(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && AYAR.ses && !sesKapali) sesUygula(); }); // sekmeye dönünce yeniden eşitle
+
+window.__sesDurum = () => ({calıyor: !ses.paused, parca: AYAR.parca, sn: +ses.currentTime.toFixed(1), olmali: AYAR.ses ? +sesYer().toFixed(1) : null});
 window.__UYELIK = {db, auth, koltuk, cevrimici, nIndeks, indeksN, get ben() { return ben; }, get benN() { return benN; }, FIG};
 window.__UYELIK_HAZIR = true;
