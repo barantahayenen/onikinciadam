@@ -50,6 +50,7 @@ html,body{margin:0;height:100%;background:#8fb6e0;overflow:hidden;font-family:sy
 </script>
 <script type="module">
 import * as THREE from 'three';
+import {isikYazisiKur} from './isik-yazisi.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {Sky} from 'three/addons/objects/Sky.js';
@@ -729,7 +730,8 @@ const GECE=(()=>{
   }
   return {ayarla, spotlar, hemi, get acik(){return acik;}};
 })();
-/* ============ v0.19: ışık şovu — çatıdan 16 dönen hüzme (beyaz/kırmızı), sahada ışık lekeleri, flaş; yönetici açar/kapatır ============ */
+/* ============ Işık şovu: çatı hüzmeleri, saha lekeleri ve ışıkla çizilen arma ============ */
+const armaOnizleme=url.get('isik')==='arma';
 const ISIK=(()=>{ const SG=window.__statGrubu, N=16, PH=10; // her desen 10 sn
   const huzG=new THREE.CylinderGeometry(0.35,1,1,18,1,true).translate(0,-0.5,0); // tepe orijinde, -Y yönünde 1 birim
   const huzM=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false,
@@ -748,6 +750,7 @@ const ISIK=(()=>{ const SG=window.__statGrubu, N=16, PH=10; // her desen 10 sn
       for(int i=0;i<${N};i++){ vec2 d=vP-uP[i].xy; float r=uP[i].z; c+=uK[i]*exp(-dot(d,d)/(r*r)); }
       c=c*0.55*uI+vec3(uF*0.35); gl_FragColor=vec4(c,1.0); }`});
   const lek=new THREE.Mesh(new THREE.PlaneGeometry(120,84).rotateX(-Math.PI/2),lekM); lek.position.y=0.08; lek.visible=false; lek.renderOrder=2; SG.add(lek);
+  const yazi=isikYazisiKur(THREE); SG.add(yazi.iz);
   // düzlem döndürüldü: position.xy = (x, -z) — lekelerde z işaretini çevir
   const BEYAZ=new THREE.Color(0xf4f7ff), KIRMIZI=new THREE.Color(0xff1428), MAVI=new THREE.Color(0x9ec4ff);
   const yon=new THREE.Vector3(), q=new THREE.Quaternion(), ASAGI=new THREE.Vector3(0,-1,0), h1=new THREE.Vector3(), h2=new THREE.Vector3(), c1=new THREE.Color(), c2=new THREE.Color();
@@ -755,23 +758,49 @@ const ISIK=(()=>{ const SG=window.__statGrubu, N=16, PH=10; // her desen 10 sn
     if(p===0){ H.set(Math.cos(ts*0.6+f)*30,0,Math.sin(ts*0.6+f)*20); C.copy(BEYAZ); }                                  // dönen tarama
     else if(p===1){ H.set(Math.sin(ts*0.9+(ki?0:Math.PI))*42,0,(ki?-1:1)*Math.cos(ts*0.7+f)*16); C.copy(ki?KIRMIZI:BEYAZ); } // kırmızı-beyaz uçtan uca
     else if(p===2){ const k=kaynak[i]; H.set(-k.x*0.4+Math.sin(ts*0.8+f)*40,160,-k.z*0.4+Math.cos(ts*0.6+f)*40); C.copy(ki?BEYAZ:MAVI); } // göğe
-    else { const a=ts*1.6+f; H.set(Math.cos(a)*6,0,Math.sin(a)*6); C.copy(Math.floor(ts*3)%2?KIRMIZI:BEYAZ); }          // ortada toplanma + flaş
+    else if(p===3){ const a=ts*1.6+f; H.set(Math.cos(a)*6,0,Math.sin(a)*6); C.copy(Math.floor(ts*3)%2?KIRMIZI:BEYAZ); } // ortada toplanma + flaş
+    else { return yazi.hedefle(i,ts,H,C) ? 1 : 0; }
+    return 1;
   }
-  let hedef=0, guc=0, sonT=0;
-  function adim(t){ const ts=t/1000, dt=Math.min(0.1,Math.max(0,ts-sonT)); sonT=ts;
+  const ARMA_DESENI=4;
+  let hedef=false, mod='isik', guc=0, sonT=0, baslangic=0, klasikSure=0;
+  function ayarla(klasik,arma){
+    const yeniMod=arma ? 'arma' : klasik ? 'isik' : null;
+    if(!klasik) klasikSure=0;
+    if(yeniMod===(hedef ? mod : null)) return;
+    const an=performance.now();
+    if(hedef && mod==='isik' && klasik) klasikSure=an-baslangic;
+    hedef=yeniMod!==null;
+    if(hedef){ mod=yeniMod; baslangic=an-(mod==='isik' ? klasikSure : 0); }
+  }
+  function adim(t){ const ts=Math.max(0,(t-baslangic)/1000), dt=Math.min(0.1,Math.max(0,(t-sonT)/1000)); sonT=t;
     guc=THREE.MathUtils.clamp(guc+(hedef?dt:-dt)/1.2,0,1);
     if(GECE.acik){ for(const s of GECE.spotlar) s.intensity=s.userData.I*(1-0.92*guc); if(GECE.hemi) GECE.hemi.intensity=0.12*(1-0.6*guc); } // şovda projektörler kısılır
-    const gor=guc>0.001; lek.visible=gor; for(const m of huz){ m.visible=gor; m.userData.kafa.material.opacity=guc*0.95; } if(!gor) return;
-    const p=Math.floor(ts/PH)%4, pn=(p+1)%4, gecis=THREE.MathUtils.smoothstep(ts%PH,PH-1.5,PH);
+    const gor=guc>0.001; lek.visible=gor; for(const m of huz){ m.visible=gor; m.userData.kafa.material.opacity=guc*0.95; } if(!gor){ yazi.iz.visible=false; return; }
+    const p=mod==='arma' ? ARMA_DESENI : Math.floor(ts/PH)%4;
+    const pn=(p+1)%4, gecis=mod==='arma' ? 0 : THREE.MathUtils.smoothstep(ts%PH,PH-1.5,PH);
+    const armaPayi=mod==='arma' ? 1 : 0;
+    const izGucu=p===ARMA_DESENI ? guc : 0;
+    yazi.iz.visible=izGucu>0.001;
+    yazi.uniforms.saat.value=ts;
+    yazi.uniforms.guc.value=izGucu;
+    yazi.uniforms.yukseklik.value=renderer.domElement.height;
     const flas=(p===3&&gecis<0.01)?(Math.sin(ts*Math.PI*6)>0.6?1:0):0;
-    for(let i=0;i<N;i++){ desen(p,i,ts,h1,c1); desen(pn,i,ts,h2,c2); h1.lerp(h2,gecis); c1.lerp(c2,gecis);
+    for(let i=0;i<N;i++){
+      let parlaklik=desen(p,i,ts,h1,c1);
+      if(gecis>0){
+        const etkin=desen(pn,i,ts,h2,c2);
+        parlaklik=THREE.MathUtils.lerp(parlaklik,etkin,gecis);
+        h1.lerp(h2,gecis); c1.lerp(c2,gecis);
+      }
       const k=kaynak[i], m=huz[i]; yon.subVectors(h1,k); const L=yon.length(); yon.divideScalar(L);
-      m.position.copy(k); m.quaternion.copy(q.setFromUnitVectors(ASAGI,yon)); const gen=L*0.07; m.scale.set(gen,L,gen);
-      m.material.uniforms.uC.value.copy(c1); m.material.uniforms.uI.value=guc*(0.75+0.25*Math.sin(ts*3+i))+flas;
+      m.position.copy(k); m.quaternion.copy(q.setFromUnitVectors(ASAGI,yon)); const gen=THREE.MathUtils.lerp(L*0.07,0.32,armaPayi); m.scale.set(gen,L,gen);
+      m.material.uniforms.uC.value.copy(c1); m.material.uniforms.uI.value=parlaklik*(guc*(0.75+0.25*Math.sin(ts*3+i))+flas);
+      m.userData.kafa.material.opacity=guc*0.95*parlaklik;
       m.userData.kafa.material.color.copy(c1);
-      const yer=h1.y<5; lekM.uniforms.uP.value[i].set(h1.x,-h1.z,yer?4.5+L*0.025:0.01); lekM.uniforms.uK.value[i].copy(c1).multiplyScalar(yer?1:0); }
+      const yer=h1.y<5; lekM.uniforms.uP.value[i].set(h1.x,-h1.z,yer?THREE.MathUtils.lerp(4.5+L*0.025,0.48,armaPayi):0.01); lekM.uniforms.uK.value[i].copy(c1).multiplyScalar(yer?parlaklik:0); }
     lekM.uniforms.uI.value=guc; lekM.uniforms.uF.value=flas*guc; }
-  return {adim, ac:a=>{hedef=a?1:0;}, get acik(){return !!hedef;}};
+  return {adim,ayarla,get acik(){return hedef;}};
 })();
 
 /* ============ v0.18: ortam (gündüz / gece / otomatik) ve stat efektleri yönetici panelinden gelir ============ */
@@ -787,8 +816,17 @@ function ortamUygula(){ let g=ORTAM.mod==='gece'||(ORTAM.mod==='otomatik'&&gunes
 window.__ORTAM=mod=>{ ORTAM.mod=(mod==='gece'||mod==='otomatik')?mod:'gunduz'; try{ localStorage.setItem('oa_ortam',ORTAM.mod); }catch(_){}
   clearInterval(ORTAM.z); if(ORTAM.mod==='otomatik') ORTAM.z=setInterval(ortamUygula,60000); ortamUygula(); };
 const EFEKT={isci:true, sulama:true};
-window.__EFEKT=(ad,a)=>{ if(ad==='isik'){ if(url.has('isik')) a=url.get('isik')!=='0'; if(ISIK.acik!==!!a){ ISIK.ac(!!a); ortamUygula(); } return; } EFEKT[ad]=a!==false; };
-if(url.has('isik')) setTimeout(()=>window.__EFEKT('isik',true),500); // test
+window.__ISIK_SOVLARI=(klasik,arma)=>{
+  if(url.has('isik')){ klasik=!armaOnizleme && url.get('isik')!=='0'; arma=armaOnizleme; }
+  const onceAcik=ISIK.acik;
+  ISIK.ayarla(klasik,arma);
+  if(onceAcik!==ISIK.acik) ortamUygula();
+};
+window.__EFEKT=(ad,a)=>{ if(ad==='isik'){ window.__ISIK_SOVLARI(!!a,false); return; } EFEKT[ad]=a!==false; };
+if(url.has('isik')) setTimeout(()=>{
+  if(armaOnizleme) window.__KAMERA_SET([0,78,46],[0,-ZEMIN_ALT,0]);
+  window.__ISIK_SOVLARI(false,false);
+},500);
 window.__GUNES=gunesYuk;
 window.__KARE_IC=[t=>{ ISCI.gor(EFEKT.isci); if(EFEKT.isci) ISCI.adim(t); }, t=>{ SULAMA.gor(EFEKT.sulama); if(EFEKT.sulama) SULAMA.adim(t); }, t=>ISIK.adim(t)];
 window.__GECE_YENI=()=>{ if(GECE.acik) GECE.ayarla(true); }; // şehir geç yüklenirse gece ayarını ona da uygula
@@ -896,6 +934,6 @@ window.__STAT={THREE,scene,statGrubu:window.__statGrubu,cam,ctl,KM,koltuklar,asi
 { let m='gunduz'; try{ m=localStorage.getItem('oa_ortam')||m; }catch(_){} window.__ORTAM(m); }
 window.__HAZIR=true;
 </script>
-<script type="module" src="uyelik.js?v=7"></script>
+<script type="module" src="uyelik.js?v=8"></script>
 </body>
 </html>

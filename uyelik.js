@@ -95,8 +95,10 @@ kok.innerHTML = `
   <h4>SOHBET</h4>
   <div class="secim"><button id="ySohbet"></button><button id="yTemizle">🧹 Son mesajları sil</button></div>
   <h4>STAT</h4>
-  <div class="secim"><button id="yIsik"></button></div>
-  <h4>TEZAHÜRAT (herkeste aynı anda çalar)</h4><div class="secim" id="ySes"></div><div class="secim" style="margin-top:6px"><button id="yIsci"></button><button id="ySulama"></button></div>
+  <div class="secim"><button id="yIsik"></button><button id="yArma"></button></div>
+  <div id="yIsikNot" class="u-bilgi" aria-live="polite"></div>
+  <div class="secim" style="margin-top:6px"><button id="yIsci"></button><button id="ySulama"></button></div>
+  <h4>TEZAHÜRAT (herkeste aynı anda çalar)</h4><div class="secim" id="ySes"></div>
   <h4>ŞİKÂYETLER</h4><div class="liste" id="ySikayet"></div>
   <h4>SUSTURULANLAR</h4><div class="liste" id="ySustur"></div>
   <button id="yKapat" class="ana" style="width:100%;margin-top:16px">Kapat</button>
@@ -303,7 +305,7 @@ const koltuk = new Map();   // n → {u,a}
 const uidN = new Map();     // uid → n
 const cevrimici = new Set();// uid
 let ben = null, benN = null, benAd = null, yonetici = false;
-const AYAR = {ortam: 'gunduz', duyuru: '', sohbetKapali: false, isci: true, sulama: true, isik: false, ses: 0, parca: 'efkar'}; // yönetici ayarları (ayar/…)
+const AYAR = {ortam: 'gunduz', duyuru: '', sohbetKapali: false, isci: true, sulama: true, isik: false, arma: false, ses: 0, parca: 'efkar'}; // yönetici ayarları (ayar/…)
 const figSira = [];         // figür sırası → n
 const nFig = new Map();     // n → figür sırası
 const SIFIR = new THREE.Vector3(0, 0, 0), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), renk = new THREE.Color(), renk2 = new THREE.Color();
@@ -647,7 +649,10 @@ const ORTAM_AD = {gunduz: 'Gündüz', gece: 'Gece', otomatik: 'Otomatik'};
 onValue(ref(db, 'ayar'), s => {
   const v = s.val() || {};
   AYAR.ortam = v.ortam || 'gunduz'; AYAR.duyuru = v.duyuru || ''; AYAR.sohbetKapali = v.sohbetKapali === true; AYAR.isci = v.isci !== false; AYAR.sulama = v.sulama !== false; AYAR.isik = v.efekt?.isik === true; AYAR.ses = typeof v.efekt?.ses === 'number' ? v.efekt.ses : 0; AYAR.parca = PARCA[v.efekt?.sesParca] ? v.efekt.sesParca : 'efkar';
-  window.__ORTAM?.(AYAR.ortam); window.__EFEKT?.('isci', AYAR.isci); window.__EFEKT?.('sulama', AYAR.sulama); window.__EFEKT?.('isik', AYAR.isik); sesUygula();
+  AYAR.arma = v.efekt?.arma === true;
+  window.__ORTAM?.(AYAR.ortam); window.__EFEKT?.('isci', AYAR.isci); window.__EFEKT?.('sulama', AYAR.sulama);
+  window.__ISIK_SOVLARI(AYAR.isik, AYAR.arma);
+  sesUygula();
   $('uDuyuruYazi').textContent = AYAR.duyuru; ac('uDuyuru', !!AYAR.duyuru);
   yazmaDurumu(); yonetimCiz();
 }, e => console.warn('ayar', e));
@@ -664,7 +669,9 @@ function yonetimCiz() {
   $('yOrtamNot').textContent = AYAR.ortam === 'otomatik' ? `İstanbul saatine göre: güneş batınca gece, doğunca gündüz olur (şu an ${gy < -4 ? 'gece' : 'gündüz'}).` : 'Şu an herkes için: ' + ORTAM_AD[AYAR.ortam] + '.';
   if (document.activeElement !== $('yDuyuru')) $('yDuyuru').value = AYAR.duyuru;
   $('ySohbet').textContent = AYAR.sohbetKapali ? '🔒 Sohbet kapalı → aç' : '💬 Sohbet açık → kapat'; $('ySohbet').classList.toggle('sec', AYAR.sohbetKapali);
-  $('yIsik').textContent = AYAR.isik ? '🎆 Işık şovu açık → kapat' : '🎆 Işık şovunu başlat'; $('yIsik').classList.toggle('sec', AYAR.isik);
+  $('yIsik').textContent = AYAR.isik ? 'Klasik şovu kapat' : 'Klasik şovu başlat'; $('yIsik').classList.toggle('sec', AYAR.isik);
+  $('yArma').textContent = AYAR.arma ? 'Arma şovunu kapat' : 'Arma şovunu başlat'; $('yArma').classList.toggle('sec', AYAR.arma);
+  $('yIsikNot').textContent = AYAR.isik && AYAR.arma ? 'Klasik şov beklemede. Arma kapanınca devam eder.' : '';
   $('ySes').innerHTML = Object.entries(PARCA).map(([k, p]) => `<button data-p="${k}" class="${AYAR.ses && AYAR.parca === k ? 'sec' : ''}">${AYAR.ses && AYAR.parca === k ? '⏹ ' : '🎵 '}${p.ad}</button>`).join('');
   $('yIsci').textContent = '🦺 Görevliler: ' + (AYAR.isci ? 'açık' : 'kapalı'); $('yIsci').classList.toggle('sec', AYAR.isci);
   $('ySulama').textContent = '💦 Çim sulama: ' + (AYAR.sulama ? 'açık' : 'kapalı'); $('ySulama').classList.toggle('sec', AYAR.sulama);
@@ -690,6 +697,7 @@ $('yDuyuruYay').onclick = () => { const d = $('yDuyuru').value.trim().replace(/\
 $('yDuyuruKaldir').onclick = () => { $('yDuyuru').value = ''; ayarYaz('duyuru', null, 'Duyuru kaldırıldı.'); };
 $('ySohbet').onclick = () => ayarYaz('sohbetKapali', !AYAR.sohbetKapali, AYAR.sohbetKapali ? 'Sohbet açıldı.' : 'Sohbet kapatıldı.');
 $('yIsik').onclick = () => ayarYaz('efekt/isik', !AYAR.isik, AYAR.isik ? 'Işık şovu kapandı.' : 'Işık şovu başladı (herkeste).');
+$('yArma').onclick = () => ayarYaz('efekt/arma', !AYAR.arma, AYAR.arma ? 'Arma şovu kapandı.' : 'Arma şovu başladı.');
 $('ySes').onclick = async e => { const k = e.target.closest('button')?.dataset.p; if (!k) return;
   const dur = AYAR.ses && AYAR.parca === k;
   try { await update(ref(db, 'ayar/efekt'), dur ? {ses: 0} : {ses: serverTimestamp(), sesParca: k}); toast(dur ? 'Tezahürat durdu.' : PARCA[k].ad + ' başladı (herkeste).'); }
