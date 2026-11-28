@@ -18,26 +18,28 @@ const rotalar = [
   'M192 435 A62 62 0 1 0 272 435 A48 48 0 1 1 192 435 Z '+yildiz(232,417,24),
   'M124 612 L143 600 L143 656 M128 656 L155 656 M213 625 C196 645 177 626 184 607 C193 583 223 600 217 628 Q213 672 185 652',
   'M262 599 C234 599 234 657 262 657 C290 657 290 599 262 599 Z M311 610 C322 588 355 602 344 619 Q339 627 325 627 C356 624 355 656 331 657 Q316 658 311 646',
-  // Tek çizgili 12.adam; harfler soldan sağa devreye girer.
+  // Tek çizgili 12.Adam; harfler soldan sağa devreye girer.
   'M-282 878 L-241 846 L-241 972 M-273 972 L-210 972',
   'M-177 878 C-173 829 -90 829 -94 875 Q-94 898 -120 919 L-178 972 L-88 972',
   'M-44 968 A5 5 0 1 0 -34 968 A5 5 0 1 0 -44 968 Z',
-  'M82 892 L82 972 M82 918 C78 879 7 883 7 930 C7 982 74 985 82 945',
+  'M-4 972 L46 838 L96 972 M13 926 L79 926',
   'M210 837 L210 972 M210 918 C201 878 132 886 132 932 C132 982 201 984 210 945',
   'M338 892 L338 972 M338 918 C330 879 260 884 260 930 C260 982 330 985 338 945',
-  'M391 972 L391 892 L391 914 C404 878 450 880 450 914 L450 972 M450 914 C464 878 509 880 509 914 L509 972'
+  'M391 972 L391 892 M391 914 C404 878 450 880 450 914 L450 972 M450 914 C464 878 509 880 509 914 L509 972'
 ];
 
-const DOLGU_BASLA=7.4, DOLGU_SURE=4.8;
+export const DOLGU_BASLA=7.4, DOLGU_SURE=4.8;
 
-// Maske yalnızca taranabilecek noktaları seçer. Sahada görünen dolgu projektör izleridir.
-function dolguTaramasiKur(konumlar,renkler,zamanlar,kanallar) {
+const OLCEK=0.058, Z_BAS=-31, GENISLIK=896, YUKSEKLIK=1000;
+const METIN_BAS=9;
+
+function dolguKur(THREE,odaklar,guc,beyaz){
   const maske=document.createElement('canvas');
-  maske.width=896; maske.height=1000;
+  maske.width=GENISLIK; maske.height=YUKSEKLIK;
   const g=maske.getContext('2d');
-  g.translate(448-232,0);
+  g.translate(GENISLIK/2-232,0);
   const kalkan=new Path2D(rotalar[0]+' Z '+rotalar[1]+' Z');
-  g.fillStyle='#51586b'; g.fill(kalkan);
+  g.fillStyle='#586073'; g.fill(kalkan);
   g.save(); g.clip(kalkan);
   g.fillStyle='#b6c3d1';
   g.fillRect(93,170,72,600); g.fillRect(299,170,72,600);
@@ -46,127 +48,173 @@ function dolguTaramasiKur(konumlar,renkler,zamanlar,kanallar) {
   g.fillStyle='#fa263e'; g.fill(new Path2D(rotalar[5]));
   g.fillStyle='#ffffff'; g.fill(new Path2D(rotalar[6]));
   g.translate(232-113.5,0);
-  g.strokeStyle='#d6e5f4'; g.lineCap='round'; g.lineJoin='round'; g.lineWidth=18;
-  for(const rota of rotalar.slice(9)) g.stroke(new Path2D(rota));
+  g.strokeStyle='#d6e5f4'; g.lineCap='round'; g.lineJoin='round'; g.lineWidth=13;
+  for(const rota of rotalar.slice(METIN_BAS)) g.stroke(new Path2D(rota));
 
-  const {data}=g.getImageData(0,0,maske.width,maske.height);
+  const {data}=g.getImageData(0,0,GENISLIK,YUKSEKLIK);
   const bantlar=rotalar.map(()=>[]);
-  const aralik=4;
-  // On projektör armayı, altısı yazıyı soldan sağa bölüşür. Her banda zikzak tarama uygula.
-  for(let y=2;y<maske.height;y+=aralik){
+  const aralik=6;
+  // Her projektör kendi bandını yukarıdan aşağıya tarar.
+  for(let y=3;y<YUKSEKLIK;y+=aralik){
     const ters=Math.floor(y/aralik)%2!==0;
-    for(let s=2;s<maske.width;s+=aralik){
-      const x=ters ? maske.width-s : s, piksel=(y*maske.width+x)*4;
+    for(let s=3;s<GENISLIK;s+=aralik){
+      const x=ters ? GENISLIK-s : s, piksel=(y*GENISLIK+x)*4;
       if(data[piksel+3]<180) continue;
       const i=y<800 ? Math.min(9,Math.max(0,Math.floor((x-216)/46.4)))
         : 10+Math.min(5,Math.max(0,Math.floor((x-42)/136)));
-      bantlar[i].push([x,y,piksel]);
+      bantlar[i].push({x,y,piksel});
     }
   }
-  return bantlar.map((noktalar,i)=>{
-    const ilk=zamanlar.length, adet=noktalar.length;
-    // Tamamlandıktan sonra ışık aynı satırın kesintisiz bir bölümünde gidip gelir.
+  const taramalar=bantlar.map((noktalar,i)=>{
+    // Dolgu tamamlanınca hüzme, dolu bir satır boyunca geri döner.
     const hedefSatir=i<10 ? 275+(i*127)%390 : 900+((i-10)*17)%60;
-    let satirBas=0, gezintiBas=0, gezintiBoy=1, enIyiPuan=0;
-    noktalar.forEach(([x,y,piksel],j)=>{
-      konumlar.push((x-448)*0.058,0.11,y*0.058-31);
-      renkler.push(data[piksel]/255,data[piksel+1]/255,data[piksel+2]/255);
-      zamanlar.push(DOLGU_BASLA+DOLGU_SURE*j/(adet-1)); kanallar.push(i);
-      if(j && (y!==noktalar[j-1][1] || Math.abs(x-noktalar[j-1][0])>aralik)) satirBas=j;
-      const boy=j-satirBas+1, puan=boy/(1+Math.abs(y-hedefSatir)/80);
-      if(puan>enIyiPuan){ enIyiPuan=puan; gezintiBoy=boy; gezintiBas=satirBas; }
+    let satirBas=0, gezintiBas=0, gezintiSon=0, enIyiPuan=0;
+    noktalar.forEach(({x,y},j)=>{
+      if(j && (y!==noktalar[j-1].y || Math.abs(x-noktalar[j-1].x)>aralik)) satirBas=j;
+      const puan=(j-satirBas+1)/(1+Math.abs(y-hedefSatir)/80);
+      if(puan>enIyiPuan){ enIyiPuan=puan; gezintiBas=satirBas; gezintiSon=j; }
     });
-    return {ilk,adet,gezintiBas:ilk+gezintiBas,gezintiBoy};
+    return {noktalar,gezintiBas,gezintiSon};
+  });
+  const doku=new THREE.CanvasTexture(maske);
+  const malzeme=new THREE.ShaderMaterial({
+    uniforms:{doku:{value:doku},odak:{value:odaklar},guc},
+    transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,
+    vertexShader:`varying vec2 vUv;
+      void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader:`uniform sampler2D doku; uniform vec4 odak[16]; uniform float guc;
+      varying vec2 vUv;
+      void main(){
+        vec4 boya=texture2D(doku,vUv);
+        if(boya.a<0.003) discard;
+        float x=vUv.x*${GENISLIK}.0, y=(1.0-vUv.y)*${YUKSEKLIK}.0;
+        int bant=y<800.0 ? int(clamp(floor((x-216.0)/46.4),0.0,9.0))
+                         : 10+int(clamp(floor((x-42.0)/136.0),0.0,5.0));
+        vec4 isik=odak[bant];
+        float dolgu=smoothstep(-13.0,1.0,isik.w-y);
+        vec2 d=vec2(x,y)-isik.xy;
+        float parlama=exp(-dot(d,d)/(y<800.0 ? 3800.0 : 3100.0))*isik.z;
+        float parlaklik=(y<800.0 ? 0.19 : 0.09)+0.30*parlama;
+        gl_FragColor=vec4(boya.rgb*boya.rgb*boya.a*dolgu*parlaklik*guc,1.0);
+      }`
+  });
+  const dolgu=new THREE.Mesh(new THREE.PlaneGeometry(GENISLIK*OLCEK,YUKSEKLIK*OLCEK).rotateX(-Math.PI/2),malzeme);
+  dolgu.position.set(0,0.10,Z_BAS+YUKSEKLIK*OLCEK/2);
+  dolgu.renderOrder=2;
+  function tara(i,t,hedef,renk){
+    const {noktalar,gezintiBas,gezintiSon}=taramalar[i];
+    const oran=THREE.MathUtils.clamp((t-DOLGU_BASLA)/DOLGU_SURE,0,1);
+    const bitti=oran===1, tur=(t-DOLGU_BASLA-DOLGU_SURE)*(0.7+0.04*i)+i;
+    const j=bitti ? THREE.MathUtils.lerp(gezintiBas,gezintiSon,0.5+0.5*Math.sin(tur)) : Math.round((noktalar.length-1)*oran);
+    const a=noktalar[Math.floor(j)], b=noktalar[Math.ceil(j)];
+    const x=THREE.MathUtils.lerp(a.x,b.x,j%1), y=a.y;
+    hedef.set((x-GENISLIK/2)*OLCEK,0.11,Z_BAS+y*OLCEK);
+    renk.setRGB(data[a.piksel]/255,data[a.piksel+1]/255,data[a.piksel+2]/255).lerp(beyaz,0.35);
+    const etkin=!bitti || i%2===0;
+    odaklar[i].set(x,y,etkin ? 1 : 0,bitti ? YUKSEKLIK+14 : y+3);
+    return etkin;
+  }
+  return {dolgu,tara};
+}
+
+// Kesintisiz şerit, çok sayıda üst üste binen ışık noktasının yerini alır.
+function izSeridiEkle(noktalar,p,renk,kapali,veri){
+  const {konum,renkler,zamanlar,kenarlar,indeks}=veri;
+  const ilk=zamanlar.length;
+  const son=noktalar.length-1;
+  const yarimGen=0.42;
+  noktalar.forEach((nokta,i)=>{
+    const once=noktalar[i-1] ?? noktalar[kapali ? son-1 : 0];
+    const sonra=noktalar[i+1] ?? noktalar[kapali ? 1 : son];
+    const dx=sonra.x-once.x, dz=sonra.z-once.z;
+    const gen=yarimGen/Math.max(0.001,Math.hypot(dx,dz));
+    const an=p.basla+(p.bitis-p.basla)*i/son;
+    for(const taraf of [-1,1]){
+      konum.push(nokta.x-dz*gen*taraf,0.12,nokta.z+dx*gen*taraf);
+      renkler.push(renk.r,renk.g,renk.b);
+      zamanlar.push(an); kenarlar.push(taraf);
+    }
+    if(i<son){
+      const a=ilk+i*2;
+      indeks.push(a,a+1,a+2,a+1,a+3,a+2);
+    }
   });
 }
 
 export function isikYazisiKur(THREE) {
-  const konumlar=[], renkler=[], zamanlar=[];
+  const veri={konum:[],renkler:[],zamanlar:[],kenarlar:[],indeks:[]};
   const beyaz=new THREE.Color(0xf2f7ff), kirmizi=new THREE.Color(0xff1731);
   const yollar=rotalar.map((rota,i)=>{
-    const metin=i>=9, renk=i===5 ? kirmizi : beyaz;
-    const basla=metin ? 3.5+(i-9)*0.39 : i*0.12;
+    const metin=i>=METIN_BAS, renk=i===5 ? kirmizi : beyaz;
+    const basla=metin ? 3.5+(i-METIN_BAS)*0.39 : i*0.12;
     const sure=metin ? 1.25 : 3.5;
     const parcalar=rota.match(/M[^M]+/g).map(d=>{
       const yol=document.createElementNS('http://www.w3.org/2000/svg','path');
       yol.setAttribute('d',d);
-      return {yol,uzunluk:yol.getTotalLength()};
+      return {yol,uzunluk:yol.getTotalLength(),kapali:d.endsWith('Z')};
     });
     const atlama=0.09;
     const cizimSuresi=sure-atlama*(parcalar.length-1);
     const toplam=parcalar.reduce((n,p)=>n+p.uzunluk,0);
     let an=basla;
-    return parcalar.map(({yol,uzunluk})=>{
+    return parcalar.map(({yol,uzunluk,kapali})=>{
       const bitis=an+cizimSuresi*uzunluk/toplam;
-      const ilk=zamanlar.length, adet=Math.max(2,Math.ceil(uzunluk/2.5)+1);
-      for(let j=0;j<adet;j++){
-        const oran=j/(adet-1), p=yol.getPointAtLength(uzunluk*oran);
-        konumlar.push((p.x-(metin?113.5:232))*0.058,0.115,p.y*0.058-31);
-        renkler.push(renk.r,renk.g,renk.b);
-        zamanlar.push(an+(bitis-an)*oran);
-      }
-      const parca={ilk,adet,basla:an,bitis,renk};
+      const adet=Math.max(2,Math.ceil(uzunluk/4)+1);
+      const noktalar=Array.from({length:adet},(_,j)=>{
+        const p=yol.getPointAtLength(uzunluk*j/(adet-1));
+        return new THREE.Vector3((p.x-(metin?113.5:232))*OLCEK,0.115,p.y*OLCEK+Z_BAS);
+      });
+      const parca={noktalar,basla:an,bitis,renk};
+      izSeridiEkle(noktalar,parca,renk,kapali,veri);
       an=bitis+atlama;
       return parca;
     });
   });
-  const kanallar=Array(zamanlar.length).fill(-1);
-  const taramalar=dolguTaramasiKur(konumlar,renkler,zamanlar,kanallar);
   const geometri=new THREE.BufferGeometry();
-  const konum=new THREE.Float32BufferAttribute(konumlar,3);
-  geometri.setAttribute('position',konum);
-  geometri.setAttribute('color',new THREE.Float32BufferAttribute(renkler,3));
-  geometri.setAttribute('an',new THREE.Float32BufferAttribute(zamanlar,1));
-  geometri.setAttribute('kanal',new THREE.Float32BufferAttribute(kanallar,1));
-  const odaklar=rotalar.map(()=>new THREE.Vector2());
-  const uniforms={saat:{value:0},guc:{value:0},yukseklik:{value:1},odak:{value:odaklar}};
+  geometri.setAttribute('position',new THREE.Float32BufferAttribute(veri.konum,3));
+  geometri.setAttribute('color',new THREE.Float32BufferAttribute(veri.renkler,3));
+  geometri.setAttribute('an',new THREE.Float32BufferAttribute(veri.zamanlar,1));
+  geometri.setAttribute('kenar',new THREE.Float32BufferAttribute(veri.kenarlar,1));
+  geometri.setIndex(veri.indeks);
+  const uniforms={saat:{value:0},guc:{value:0}};
   const malzeme=new THREE.ShaderMaterial({uniforms,vertexColors:true,transparent:true,
-    blending:THREE.AdditiveBlending,depthWrite:false,
-    vertexShader:`attribute float an,kanal; uniform float saat,guc,yukseklik;
-      uniform vec2 odak[16]; varying vec3 vIsik;
+    side:THREE.DoubleSide,forceSinglePass:true,blending:THREE.AdditiveBlending,depthWrite:false,
+    vertexShader:`attribute float an,kenar; varying vec3 vRenk; varying vec2 vIz;
       void main(){
-        vec4 p=modelViewMatrix*vec4(position,1.0);
-        gl_Position=projectionMatrix*p;
-        gl_PointSize=clamp(0.95*yukseklik*projectionMatrix[1][1]/(-2.0*p.z),1.0,64.0);
-        float yas=saat-an;
-        vIsik=color*guc*step(0.0,yas)*(0.56+0.44*exp(-4.0*max(0.0,yas)));
-        if(kanal>=0.0){
-          vec2 d=position.xz-odak[int(kanal)];
-          float yansima=exp(-dot(d,d)/2.4);
-          vIsik=color*color*guc*smoothstep(-0.004,0.035,yas)*(0.15+0.85*yansima);
-        }
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+        vRenk=color; vIz=vec2(an,kenar);
       }`,
-    fragmentShader:`varying vec3 vIsik; void main(){
-      vec2 d=2.0*gl_PointCoord-1.0; float r=dot(d,d);
-      gl_FragColor=vec4(vIsik*(exp(-12.0*r)+0.16*exp(-4.0*r)),1.0);
-    }`});
-  const iz=new THREE.Points(geometri,malzeme);
-  iz.visible=false; iz.renderOrder=3;
-  const sonraki=new THREE.Vector3();
+    fragmentShader:`uniform float saat,guc; varying vec3 vRenk; varying vec2 vIz;
+      void main(){
+        float yas=saat-vIz.x;
+        float birikim=smoothstep(-0.02,0.02,yas);
+        float d=abs(vIz.y);
+        float iz=0.72*(1.0-smoothstep(0.10,0.40,d))+0.26*(1.0-smoothstep(0.0,1.0,d));
+        gl_FragColor=vec4(vRenk*guc*birikim*iz,1.0);
+      }`});
+  const cizgi=new THREE.Mesh(geometri,malzeme);
+  cizgi.renderOrder=3;
+  const odaklar=rotalar.map(()=>new THREE.Vector4());
+  const {dolgu,tara}=dolguKur(THREE,odaklar,uniforms.guc,beyaz);
+  const iz=new THREE.Group();
+  iz.add(cizgi,dolgu);
+  iz.visible=false;
   function hedefle(i,t,hedef,renk){
-    if(t>=DOLGU_BASLA){
-      const tarama=taramalar[i], dolguAni=t-DOLGU_BASLA;
-      let indeks;
-      if(dolguAni<=DOLGU_SURE){
-        indeks=tarama.ilk+Math.round((tarama.adet-1)*dolguAni/DOLGU_SURE);
-      }else{
-        const tur=(dolguAni-DOLGU_SURE)*(0.7+0.04*i)+i;
-        indeks=tarama.gezintiBas+(tarama.gezintiBoy-1)*(0.5+0.5*Math.sin(tur));
-      }
-      const j=Math.floor(indeks);
-      hedef.fromBufferAttribute(konum,j).lerp(sonraki.fromBufferAttribute(konum,Math.min(j+1,tarama.ilk+tarama.adet-1)),indeks-j);
-      renk.fromBufferAttribute(geometri.getAttribute('color'),j).lerp(beyaz,0.18);
-      odaklar[i].set(hedef.x,hedef.z);
-      return true;
-    }
+    if(t>=DOLGU_BASLA) return tara(i,t,hedef,renk);
     const parcalar=yollar[i];
     const p=parcalar.find(p=>t<=p.bitis) || parcalar[parcalar.length-1];
-    const adim=THREE.MathUtils.clamp((t-p.basla)/(p.bitis-p.basla),0,1)*(p.adet-1);
+    const son=p.noktalar.length-1;
+    const adim=THREE.MathUtils.clamp((t-p.basla)/(p.bitis-p.basla),0,1)*son;
     const j=Math.floor(adim);
-    hedef.fromBufferAttribute(konum,p.ilk+j).lerp(
-      sonraki.fromBufferAttribute(konum,p.ilk+Math.min(j+1,p.adet-1)),adim-j);
+    hedef.copy(p.noktalar[j]).lerp(p.noktalar[Math.min(j+1,son)],adim-j);
     renk.copy(p.renk);
     return t>=p.basla && t<=p.bitis;
   }
-  return {iz,uniforms,hedefle};
+  function guncelle(t,guc){
+    iz.visible=guc>0.001;
+    dolgu.visible=t>=DOLGU_BASLA;
+    uniforms.saat.value=t;
+    uniforms.guc.value=guc;
+  }
+  return {iz,guncelle,hedefle};
 }

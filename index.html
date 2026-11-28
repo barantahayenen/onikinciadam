@@ -50,7 +50,7 @@ html,body{margin:0;height:100%;background:#8fb6e0;overflow:hidden;font-family:sy
 </script>
 <script type="module">
 import * as THREE from 'three';
-import {isikYazisiKur} from './isik-yazisi.js';
+import {isikYazisiKur,DOLGU_BASLA,DOLGU_SURE} from './isik-yazisi.js?v=3';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {Sky} from 'three/addons/objects/Sky.js';
@@ -387,16 +387,51 @@ function catiDokusu(){
       g.save(); g.translate(X(p[0]),Z(p[2])); g.rotate(ang); g.drawImage(armaImg,-k*0.302,-k/2,k*0.604,k); g.restore();}
     window.__catiDoku&&(window.__catiDoku.needsUpdate=true);}; armaImg.src='arma.png';
   const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; window.__catiDoku=t; return t;}
+const catiIsigi={saat:{value:0},guc:{value:0}};
 {
   // membran: kaburgalar arası ve halka bölmeleri arası yukarı kabaran "yastık"lar (alttan kemer gibi görünür)
-  const ALTB=8, M=RIB*ALTB, NR=KOL*6, pos=[],uv=[],idx=[],W=DIS_MAX*2;
+  const ALTB=8, M=RIB*ALTB, NR=KOL*6, pos=[],uv=[],idx=[],isigUV=[],W=DIS_MAX*2;
+  let yay=0, onceki=catiNokta(0,0.24);
   for(let i=0;i<=M;i++){const t=i/M*Math.PI*2, bf=(i%ALTB)/ALTB;
+    const nokta=catiNokta(t,0.24);
+    yay+=Math.hypot(nokta[0]-onceki[0],nokta[2]-onceki[2]); onceki=nokta;
     for(let j=0;j<=NR;j++){const fr=j/NR, rf=(j%6)/6, [x,y,z]=catiNokta(t,fr);
       const kab=2.1*Math.sin(Math.PI*bf)*(0.35+0.65*Math.sin(Math.PI*rf));
-      pos.push(x,y+kab,z); uv.push(x/W+0.5,1-(z/W+0.5));}}
+      pos.push(x,y+kab,z); uv.push(x/W+0.5,1-(z/W+0.5)); isigUV.push(yay,fr);}}
+  for(let i=0;i<isigUV.length;i+=2) isigUV[i]*=Math.PI*2/yay;
   for(let i=0;i<M;i++)for(let j=0;j<NR;j++){const a=i*(NR+1)+j,b=(i+1)*(NR+1)+j;idx.push(a,b,a+1,b,b+1,a+1);}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
-  scene.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:catiDokusu(),side:THREE.DoubleSide,roughness:0.7,emissive:0x3a352b,emissiveIntensity:0.15})));// PTFE: hafif ışık geçirir
+  g.setAttribute('catiIsikUV',new THREE.Float32BufferAttribute(isigUV,2));
+  const membran=new THREE.MeshStandardMaterial({map:catiDokusu(),side:THREE.DoubleSide,roughness:0.7,emissive:0x3a352b,emissiveIntensity:0.15});
+  const catiYaziDoku=dokuYap(1024,256,(g,w,h)=>{
+    g.fillStyle='#fff'; g.font='900 184px system-ui,sans-serif';
+    g.textAlign='center'; g.textBaseline='middle';
+    g.fillText('BEŞİKTAŞ',w/2,h*0.48,w*0.93);
+  },false);
+  // Yazı ve beyaz ışık aynı açıyla çatı çevresinde dolaşır.
+  membran.onBeforeCompile=shader=>{
+    shader.uniforms.catiSaat=catiIsigi.saat;
+    shader.uniforms.catiGuc=catiIsigi.guc;
+    shader.uniforms.catiYazi={value:catiYaziDoku};
+    shader.vertexShader='attribute vec2 catiIsikUV; varying vec2 vCatiIsik;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nvCatiIsik=catiIsikUV;');
+    shader.fragmentShader='uniform float catiSaat,catiGuc; uniform sampler2D catiYazi; varying vec2 vCatiIsik;\n'+shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>', [
+        '#include <emissivemap_fragment>',
+        'if(catiGuc>0.0){',
+        '  float aci=mod(vCatiIsik.x-1.6-catiSaat*0.24+3.141593,6.283185)-3.141593;',
+        '  vec2 yazUV=vec2(0.5-aci/0.78,0.5+(0.24-vCatiIsik.y)/0.24);',
+        '  vec2 kenar=abs(yazUV-0.5);',
+        '  float leke=(1.0-smoothstep(0.39,0.64,kenar.x))*(1.0-smoothstep(0.30,0.70,kenar.y));',
+        '  if(leke>0.001){',
+        '    float yaz=texture2D(catiYazi,yazUV).a;',
+        '    vec3 beyaz=mix(vec3(0.91,0.96,1.0),diffuseColor.rgb,0.17);',
+        '    totalEmissiveRadiance+=beyaz*(0.96*catiGuc*leke*(1.0-0.95*yaz));',
+        '  }',
+        '}'
+      ].join('\n'));
+  };
+  scene.add(new THREE.Mesh(g,membran));
   // çelik: radyal makaslar, V dikmeler, iç alt halka (podyum), iç üst halka, arka direkler
   const parca=[], cubuk=(a,b,kal)=>{const L=a.distanceTo(b); if(L<0.01)return; const m=new THREE.Mesh(new THREE.BoxGeometry(kal,kal,L)); m.position.copy(a).lerp(b,0.5); m.lookAt(b); m.updateMatrix(); parca.push(m.geometry.applyMatrix4(m.matrix));};
   const V=a=>new THREE.Vector3(a[0],a[1],a[2]), direk=[];
@@ -689,16 +724,17 @@ const SULAMA=(()=>{ const SG=window.__statGrubu, NOK=[], NP=150, R=15, YUK=2.4, 
     n.islak.position.set(n.x,0.04,n.z); n.islak.renderOrder=1; SG.add(n.islak); }
   const rs=new Float32Array(NP), ys=new Float32Array(NP); for(let i=0;i<NP;i++){ rs[i]=0.85+Math.random()*0.3; ys[i]=(Math.random()-0.5)*0.12; }
   let islaklik=0, sonT=0; const BAS=url.has('sulama')?ACIK+KAPALI-3:12; // ilk açılıştan ~12 sn sonra başlar (?sulama: hemen)
-  function adim(t){ const ts=t/1000, dt=Math.min(0.1,Math.max(0,ts-sonT)); sonT=ts;
+  function adim(t,gosterSu){ const ts=t/1000, dt=Math.min(0.1,Math.max(0,ts-sonT)); sonT=ts;
     const c=(ts+ACIK+KAPALI-BAS)%(ACIK+KAPALI), acik=c<ACIK, cik=acik?Math.min(1,c/1.2):Math.max(0,1-(c-ACIK)/1.2);
     const guc=acik?Math.min(1,Math.max(0,(c-0.8)/1.5))*Math.min(1,(ACIK-c)/1.2):0;
     islaklik=THREE.MathUtils.clamp(islaklik+(acik?dt/25:-dt/45),0,1);
     let k=0;
     for(const n of NOK){ n.bas.position.y=-0.2+0.36*cik; n.islak.material.opacity=islaklik;
+      if(!gosterSu || guc<=0.01) continue;
       const yon=n.f+Math.sin(ts*0.35+n.f)*1.75;
       for(let i=0;i<NP;i++){ const s=((i/NP)+ts*0.9+n.f)%1, a=yon+ys[i]*2, r=s*R*rs[i]*guc, h=0.2+4*YUK*s*(1-s)*guc;
-        pos[k++]=n.x+Math.cos(a)*r; pos[k++]=guc>0.01?h:-5; pos[k++]=n.z+Math.sin(a)*r; } }
-    geo.attributes.position.needsUpdate=true; su.visible=guc>0.01; }
+        pos[k++]=n.x+Math.cos(a)*r; pos[k++]=h; pos[k++]=n.z+Math.sin(a)*r; } }
+    su.visible=gosterSu && guc>0.01; if(su.visible) geo.attributes.position.needsUpdate=true; }
   const gor=a=>{ if(a) return; su.visible=false; for(const n of NOK){ n.bas.position.y=-0.2; n.islak.material.opacity=0; } islaklik=0; };
   return {adim, gor};
 })();
@@ -775,16 +811,16 @@ const ISIK=(()=>{ const SG=window.__statGrubu, N=16, PH=10; // her desen 10 sn
   }
   function adim(t){ const ts=Math.max(0,(t-baslangic)/1000), dt=Math.min(0.1,Math.max(0,(t-sonT)/1000)); sonT=t;
     guc=THREE.MathUtils.clamp(guc+(hedef?dt:-dt)/1.2,0,1);
+    catiIsigi.saat.value=ts;
+    catiIsigi.guc.value=mod==='arma' ? guc*(0.38+0.62*THREE.MathUtils.smoothstep(ts,DOLGU_BASLA,DOLGU_BASLA+DOLGU_SURE)) : 0;
     if(GECE.acik){ for(const s of GECE.spotlar) s.intensity=s.userData.I*(1-0.92*guc); if(GECE.hemi) GECE.hemi.intensity=0.12*(1-0.6*guc); } // şovda projektörler kısılır
-    const gor=guc>0.001; lek.visible=gor; for(const m of huz){ m.visible=gor; m.userData.kafa.material.opacity=guc*0.95; } if(!gor){ yazi.iz.visible=false; return; }
+    const gor=guc>0.001, arma=mod==='arma';
+    lek.visible=gor && !arma;
+    yazi.guncelle(ts,arma ? guc : 0);
+    if(!gor){ for(const m of huz){ m.visible=false; m.userData.kafa.visible=false; } return; }
     const p=mod==='arma' ? ARMA_DESENI : Math.floor(ts/PH)%4;
     const pn=(p+1)%4, gecis=mod==='arma' ? 0 : THREE.MathUtils.smoothstep(ts%PH,PH-1.5,PH);
     const armaPayi=mod==='arma' ? 1 : 0;
-    const izGucu=p===ARMA_DESENI ? guc : 0;
-    yazi.iz.visible=izGucu>0.001;
-    yazi.uniforms.saat.value=ts;
-    yazi.uniforms.guc.value=izGucu;
-    yazi.uniforms.yukseklik.value=renderer.domElement.height;
     const flas=(p===3&&gecis<0.01)?(Math.sin(ts*Math.PI*6)>0.6?1:0):0;
     for(let i=0;i<N;i++){
       let parlaklik=desen(p,i,ts,h1,c1);
@@ -793,14 +829,21 @@ const ISIK=(()=>{ const SG=window.__statGrubu, N=16, PH=10; // her desen 10 sn
         parlaklik=THREE.MathUtils.lerp(parlaklik,etkin,gecis);
         h1.lerp(h2,gecis); c1.lerp(c2,gecis);
       }
-      const k=kaynak[i], m=huz[i]; yon.subVectors(h1,k); const L=yon.length(); yon.divideScalar(L);
+      const m=huz[i], k=kaynak[i];
+      m.visible=m.userData.kafa.visible=parlaklik>0.001;
+      if(!m.visible) continue;
+      yon.subVectors(h1,k); const L=yon.length(); yon.divideScalar(L);
       m.position.copy(k); m.quaternion.copy(q.setFromUnitVectors(ASAGI,yon)); const gen=THREE.MathUtils.lerp(L*0.07,0.32,armaPayi); m.scale.set(gen,L,gen);
       m.material.uniforms.uC.value.copy(c1); m.material.uniforms.uI.value=parlaklik*(guc*(0.75+0.25*Math.sin(ts*3+i))+flas);
       m.userData.kafa.material.opacity=guc*0.95*parlaklik;
       m.userData.kafa.material.color.copy(c1);
-      const yer=h1.y<5; lekM.uniforms.uP.value[i].set(h1.x,-h1.z,yer?THREE.MathUtils.lerp(4.5+L*0.025,0.48,armaPayi):0.01); lekM.uniforms.uK.value[i].copy(c1).multiplyScalar(yer?parlaklik:0); }
+      if(lek.visible){
+        const yer=h1.y<5;
+        lekM.uniforms.uP.value[i].set(h1.x,-h1.z,yer?4.5+L*0.025:0.01);
+        lekM.uniforms.uK.value[i].copy(c1).multiplyScalar(yer?parlaklik:0);
+      } }
     lekM.uniforms.uI.value=guc; lekM.uniforms.uF.value=flas*guc; }
-  return {adim,ayarla,get acik(){return hedef;}};
+  return {adim,ayarla,get acik(){return hedef;},get armaGorunur(){return yazi.iz.visible;}};
 })();
 
 /* ============ v0.18: ortam (gündüz / gece / otomatik) ve stat efektleri yönetici panelinden gelir ============ */
@@ -824,11 +867,11 @@ window.__ISIK_SOVLARI=(klasik,arma)=>{
 };
 window.__EFEKT=(ad,a)=>{ if(ad==='isik'){ window.__ISIK_SOVLARI(!!a,false); return; } EFEKT[ad]=a!==false; };
 if(url.has('isik')) setTimeout(()=>{
-  if(armaOnizleme) window.__KAMERA_SET([0,78,46],[0,-ZEMIN_ALT,0]);
+  if(armaOnizleme) window.__KAMERA_SET([0,164,22],[0,-ZEMIN_ALT,5]);
   window.__ISIK_SOVLARI(false,false);
 },500);
 window.__GUNES=gunesYuk;
-window.__KARE_IC=[t=>{ ISCI.gor(EFEKT.isci); if(EFEKT.isci) ISCI.adim(t); }, t=>{ SULAMA.gor(EFEKT.sulama); if(EFEKT.sulama) SULAMA.adim(t); }, t=>ISIK.adim(t)];
+window.__KARE_IC=[t=>ISIK.adim(t), t=>{ ISCI.gor(EFEKT.isci); if(EFEKT.isci) ISCI.adim(t); }, t=>{ SULAMA.gor(EFEKT.sulama); if(EFEKT.sulama) SULAMA.adim(t,!ISIK.armaGorunur); }];
 window.__GECE_YENI=()=>{ if(GECE.acik) GECE.ayarla(true); }; // şehir geç yüklenirse gece ayarını ona da uygula
 
 /* ============ bilgi + kameralar ============ */
