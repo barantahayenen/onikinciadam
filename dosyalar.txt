@@ -5,3 +5,4 @@ arma.png
 cevre.json
 sarki_efkar.mp3
 sarki_ates.mp3
+sarki_outro.mp3

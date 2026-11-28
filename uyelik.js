@@ -98,7 +98,7 @@ kok.innerHTML = `
   <div class="secim"><button id="yIsik"></button><button id="yArma"></button></div>
   <div id="yIsikNot" class="u-bilgi" aria-live="polite"></div>
   <div class="secim" style="margin-top:6px"><button id="yIsci"></button><button id="ySulama"></button></div>
-  <h4>TEZAHÜRAT (herkeste aynı anda çalar)</h4><div class="secim" id="ySes"></div>
+  <h4>TEZAHÜRAT / MÜZİK (herkeste aynı anda çalar)</h4><div class="secim" id="ySes"></div>
   <h4>ŞİKÂYETLER</h4><div class="liste" id="ySikayet"></div>
   <h4>SUSTURULANLAR</h4><div class="liste" id="ySustur"></div>
   <button id="yKapat" class="ana" style="width:100%;margin-top:16px">Kapat</button>
@@ -719,7 +719,7 @@ $('uYon').onclick = async e => { const b = e.target.closest('button'); if (!b) r
 
 /* ---------------- v0.20: tezahürat sesi — yönetici başlatır, herkeste aynı yerden çalar (döngü); ziyaretçi kendi sesini kısabilir ---------------- */
 let sunucuFark = 0; onValue(ref(db, '.info/serverTimeOffset'), s => { sunucuFark = s.val() || 0; });
-const PARCA = {efkar: {ad: 'Sen Benim Her Gece Efkârım', dosya: 'sarki_efkar.mp3', sure: 97.12}, ates: {ad: 'Ateşini Yolla Bana', dosya: 'sarki_ates.mp3', sure: 119.67}};
+const PARCA = {efkar: {ad: 'Sen Benim Her Gece Efkârım', dosya: 'sarki_efkar.mp3', sure: 97.12}, ates: {ad: 'Ateşini Yolla Bana', dosya: 'sarki_ates.mp3', sure: 119.67}, outro: {ad: 'Wegh – Outro', dosya: 'sarki_outro.mp3', sure: 73.93}};
 const ses = new Audio(); ses.loop = true; ses.preload = 'none';
 let sesKapali = false; try { sesKapali = localStorage.getItem('oa_ses') === '0'; } catch (e) {}
 let sesBekliyor = false; // tarayıcı izin vermedi: ilk dokunuşta başlat
