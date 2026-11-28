@@ -324,21 +324,67 @@ function catiDokusu(){
     g.strokeStyle='rgba(255,255,255,.95)'; g.lineWidth=3; g.stroke();}
   for(let f=1;f<KOL;f++){g.strokeStyle='rgba(120,110,95,.2)';g.lineWidth=6;g.beginPath();
     for(let i=0;i<=360;i++){const p=catiNokta(i*R,f/KOL); i?g.lineTo(X(p[0]),Z(p[2])):g.moveTo(X(p[0]),Z(p[2]));} g.stroke();}
-  // çatı yazıları (güncel hava fotoğrafı): BEŞİKTAŞ güney ucunda halka boyunca, Tüpraş uzun kenarlarda
-  const halkaYaz=(metin,tMerkez,yay,boy,renk,ters)=>{const harf=[...metin]; g.fillStyle=renk; g.textAlign='center'; g.textBaseline='middle'; g.font=`900 ${Math.round(c.width*boy/W)}px system-ui,Arial`;
-    const L0=Lt(tMerkez*R), adim=yay; // yay: harf aralığı (m, iç kenar boyunca)
-    harf.forEach((h,i)=>{const t=tL(L0+(i-(harf.length-1)/2)*adim*(ters?-1:1)); const p=catiNokta(t,0.55), p2=catiNokta(t+0.01,0.55);
-      const ang=Math.atan2(Z(p2[2])-Z(p[2]),X(p2[0])-X(p[0])); g.save(); g.translate(X(p[0]),Z(p[2])); g.rotate(ang+(ters?Math.PI:0)); g.fillText(h,0,0); g.restore();});};
-  // Yandex uydu (2024): Kuzey ucunda kavisli BEŞİKTAŞ (+arma), Doğu ve Batı kenarlarında Tüpraş (kırmızı logolu), Güney–Doğu köşesinde siyah kartal
-  halkaYaz('BEŞİKTAŞ',0,9.5,13,'#1e1e22',false);
-  const logo=(tM,adim,n)=>{const p=catiNokta(tL(Lt(tM*R)-((n-1)/2+1.1)*adim),0.55); g.save(); g.translate(X(p[0]),Z(p[2])); g.strokeStyle='#d0102a'; g.lineWidth=Math.round(c.width*1.6/W); g.beginPath(); g.arc(0,0,c.width*4.2/W,0.3,Math.PI*1.75); g.stroke(); g.restore();};
-  if(url.get('sponsor')!=='0'){ logo(98,11,6); halkaYaz('Tüpraş',98,11,14,'#2a2b30',false); logo(262,11,6); halkaYaz('Tüpraş',262,11,14,'#2a2b30',false); }
-  { // kartal: kanatları açık siluet
-    const p=catiNokta(178*R,0.55), p2=catiNokta(179*R,0.55), ang=Math.atan2(Z(p2[2])-Z(p[2]),X(p2[0])-X(p[0])), s=c.width*26/W; g.globalAlpha=0.85;
-    g.save(); g.translate(X(p[0]),Z(p[2])); g.rotate(ang); g.fillStyle='#141416'; g.beginPath();
-    g.moveTo(0,-0.05*s); for(const [x,y] of [[0.12,-0.25],[0.35,-0.45],[0.62,-0.5],[0.55,-0.35],[0.7,-0.32],[0.58,-0.2],[0.66,-0.12],[0.4,-0.06],[0.18,0.08],[0.1,0.35],[0,0.42],[-0.1,0.35],[-0.18,0.08],[-0.4,-0.06],[-0.66,-0.12],[-0.58,-0.2],[-0.7,-0.32],[-0.55,-0.35],[-0.62,-0.5],[-0.35,-0.45],[-0.12,-0.25]]) g.lineTo(x*s,y*s);
-    g.closePath(); g.fill(); g.beginPath(); g.arc(0,-0.12*s,0.07*s,0,7); g.fill(); g.globalAlpha=1; g.restore(); }
-  const armaImg=new Image(); armaImg.onload=()=>{const tA=tL(Lt(0)-4.9*9.5),p=catiNokta(tA,0.55),p2=catiNokta(tA+0.01,0.55),k=c.width*17/W,ang=Math.atan2(Z(p2[2])-Z(p[2]),X(p2[0])-X(p[0])); g.save(); g.translate(X(p[0]),Z(p[2])); g.rotate(ang); g.drawImage(armaImg,-k*0.302,-k/2,k*0.604,k); g.restore(); window.__catiDoku&&(window.__catiDoku.needsUpdate=true);}; armaImg.src='arma.png';
+  // çatı yazıları: Kuzeyde simetrik BEŞİKTAŞ, Güneyde kartal, Doğu ve Batıda iki tarafta BJK armalı 12. ADAM tasarımı
+  const egriL=fr=>{const N=512,L=[0]; let o=catiNokta(0,fr);
+    for(let i=1;i<=N;i++){const p=catiNokta(i/N*Math.PI*2,fr); L.push(L[i-1]+Math.hypot(p[0]-o[0],p[2]-o[2])); o=p;}
+    const C=L[N], toL=t=>{const f=(((t/(2*Math.PI))%1)+1)%1*N,i=Math.floor(f); return L[i]+(L[Math.min(i+1,N)]-L[i])*(f-i);};
+    const toT=s=>{s=((s%C)+C)%C; let lo=0,hi=N; while(hi-lo>1){const m=(lo+hi)>>1; L[m]<s?lo=m:hi=m;} return (lo+(s-L[lo])/((L[hi]-L[lo])||1))/N*Math.PI*2;};
+    return {toL,toT};};
+  const halkaYaz=(metin,tMerkez,takip,boy,renk,ters,fr=0.55,kalin=900)=>{
+    const harf=[...metin]; g.fillStyle=renk; g.textAlign='center'; g.textBaseline='middle';
+    g.font=`${kalin} ${Math.round(c.width*boy/W)}px system-ui,Arial`;
+    const mOlc=c.width/W, gen=harf.map(h=>h===' '?boy*0.38:Math.max(g.measureText(h).width/mOlc,boy*0.2));
+    const pos=[0]; for(let i=1;i<harf.length;i++) pos.push(pos[i-1]+0.5*(gen[i-1]+gen[i])+takip);
+    const {toL,toT}=egriL(fr), L0=toL(tMerkez*R), orta=pos[pos.length-1]/2;
+    harf.forEach((h,i)=>{if(h===' ')return; const t=toT(L0+(pos[i]-orta)*(ters?-1:1)), p=catiNokta(t,fr), p2=catiNokta(t+0.01,fr);
+      const ang=Math.atan2(Z(p2[2])-Z(p[2]),X(p2[0])-X(p[0]));
+      g.save(); g.translate(X(p[0]),Z(p[2])); g.rotate(ang+(ters?Math.PI:0)); g.fillText(h,0,0); g.restore();});};
+  halkaYaz('BEŞİKTAŞ',0,2.2,12.5,'#161618',false,0.55,900);
+  for(const aci of [90,270]) halkaYaz('12. ADAM',aci,1.5,13,'#161618',false,0.55,900);
+  { // kartal: güney ucunda detaylı Kara Kartal arması (katmanlı kanat telekleri, gaga, göz ve yelpaze kuyruk)
+    const p=catiNokta(180*R,0.55), p2=catiNokta(181*R,0.55), ang=Math.atan2(Z(p2[2])-Z(p[2]),X(p2[0])-X(p[0])), s=c.width*31/W;
+    g.save(); g.translate(X(p[0]),Z(p[2])); g.rotate(ang);
+    const yol=pts=>{g.beginPath(); pts.forEach(([x,y],i)=>i?g.lineTo(x*s,y*s):g.moveTo(x*s,y*s)); g.closePath();};
+    // Ana siluet: kafa/gaga + simetrik açık kanat telekleri + gövde + yelpaze kuyruk
+    g.fillStyle='#141416';
+    yol([
+      [0.02,-0.34],[0.09,-0.33],[0.14,-0.29],[0.15,-0.24],[0.11,-0.25],[0.09,-0.22], // baş ve kıvrık gaga
+      [0.10,-0.16],[0.24,-0.28],[0.46,-0.36],[0.70,-0.36],[0.94,-0.31],              // sağ üst kanat ön kenarı
+      [0.80,-0.24],[0.91,-0.19],[0.77,-0.15],[0.85,-0.09],[0.70,-0.07],[0.76,0.00],  // sağ birincil telekler (1-4)
+      [0.61,0.00],[0.65,0.07],[0.50,0.06],[0.52,0.12],[0.38,0.10],[0.37,0.16],        // sağ ikincil telekler
+      [0.24,0.13],[0.15,0.18],[0.12,0.28],                                            // sağ gövde & pençe
+      [0.20,0.44],[0.13,0.42],[0.10,0.50],[0.04,0.45],[0,0.52],[-0.04,0.45],[-0.10,0.50],[-0.13,0.42],[-0.20,0.44], // yelpaze kuyruk
+      [-0.12,0.28],[-0.15,0.18],[-0.24,0.13],                                         // sol gövde & pençe
+      [-0.37,0.16],[-0.38,0.10],[-0.52,0.12],[-0.50,0.06],[-0.65,0.07],[-0.61,0.00],  // sol ikincil telekler
+      [-0.76,0.00],[-0.70,-0.07],[-0.85,-0.09],[-0.77,-0.15],[-0.91,-0.19],[-0.80,-0.24], // sol birincil telekler
+      [-0.94,-0.31],[-0.70,-0.36],[-0.46,-0.36],[-0.24,-0.28],[-0.10,-0.16],          // sol üst kanat ön kenarı
+      [-0.07,-0.24],[-0.05,-0.31],[-0.02,-0.34]                                       // boyun tüyü
+    ]);
+    g.fill();
+    // Negatif boşluk tüy katmanları ve göğüs hatları
+    g.strokeStyle='#e6dcc6'; g.lineCap='round'; g.lineJoin='round'; g.lineWidth=0.015*s;
+    for(const q of [-1,1]){
+      // Kanat omuz kavis çizgisi + telek ayrım çizgileri
+      for(const seg of [
+        [[0.14,-0.11],[0.34,-0.23],[0.62,-0.26],[0.86,-0.26]],
+        [[0.15,-0.04],[0.36,-0.14],[0.60,-0.15],[0.78,-0.15]],
+        [[0.15,0.03],[0.34,-0.05],[0.54,-0.06],[0.68,-0.06]],
+        [[0.14,0.10],[0.30,0.04],[0.45,0.04]],
+        [[0.04,0.24],[0.12,0.42]],
+        [[0.01,0.25],[0.04,0.45]],
+      ]){ g.beginPath(); seg.forEach(([x,y],i)=>i?g.lineTo(q*x*s,y*s):g.moveTo(q*x*s,y*s)); g.stroke(); }
+    }
+    // Göğüs V vurgusu + keskin göz ve gaga ayrımı
+    g.lineWidth=0.014*s;
+    g.beginPath(); g.moveTo(-0.08*s,-0.06*s); g.lineTo(0,0.06*s); g.lineTo(0.08*s,-0.06*s); g.stroke();
+    g.lineWidth=0.011*s;
+    g.beginPath(); g.moveTo(0.07*s,-0.25*s); g.lineTo(0.14*s,-0.26*s); g.stroke();
+    g.fillStyle='#e6dcc6'; g.beginPath(); g.moveTo(0.03*s,-0.29*s); g.lineTo(0.07*s,-0.295*s); g.lineTo(0.05*s,-0.275*s); g.closePath(); g.fill();
+    g.restore(); }
+  const armaImg=new Image(); armaImg.onload=()=>{const k=c.width*15.5/W;
+    for(const aci of [90,270]) for(const yon of [-1,1]){const tA=tL(Lt(aci*R)+yon*41),p=catiNokta(tA,0.55),p2=catiNokta(tA+0.01,0.55),ang=Math.atan2(Z(p2[2])-Z(p[2]),X(p2[0])-X(p[0]));
+      g.save(); g.translate(X(p[0]),Z(p[2])); g.rotate(ang); g.drawImage(armaImg,-k*0.302,-k/2,k*0.604,k); g.restore();}
+    window.__catiDoku&&(window.__catiDoku.needsUpdate=true);}; armaImg.src='arma.png';
   const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; window.__catiDoku=t; return t;}
 {
   // membran: kaburgalar arası ve halka bölmeleri arası yukarı kabaran "yastık"lar (alttan kemer gibi görünür)
