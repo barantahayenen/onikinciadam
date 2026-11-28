@@ -681,8 +681,53 @@ const GECE=(()=>{
     for(const m of binalar()){ m.emissive.set(g?0x5a4426:0x000000); m.emissiveIntensity=g?0.45:1; }
     renderer.toneMappingExposure=g?0.5:0.5;
   }
-  return {ayarla, get acik(){return acik;}};
+  return {ayarla, spotlar, hemi, get acik(){return acik;}};
 })();
+/* ============ v0.19: ışık şovu — çatıdan 16 dönen hüzme (beyaz/kırmızı), sahada ışık lekeleri, flaş; yönetici açar/kapatır ============ */
+const ISIK=(()=>{ const SG=window.__statGrubu, N=16, PH=10; // her desen 10 sn
+  const huzG=new THREE.CylinderGeometry(0.35,1,1,18,1,true).translate(0,-0.5,0); // tepe orijinde, -Y yönünde 1 birim
+  const huzM=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false,
+    uniforms:{uC:{value:new THREE.Color()},uI:{value:0}},
+    vertexShader:'varying float vY; varying vec3 vN, vV; void main(){ vY=uv.y; vec4 mv=modelViewMatrix*vec4(position,1.0); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }',
+    fragmentShader:'uniform vec3 uC; uniform float uI; varying float vY; varying vec3 vN, vV; void main(){ float k=abs(dot(normalize(vN),normalize(vV))); float a=uI*pow(vY,1.6)*pow(k,2.0)*0.55; gl_FragColor=vec4(uC*a,1.0); }'});
+  const huz=[], kaynak=[];
+  for(let i=0;i<N;i++){ const t=(i/N)*Math.PI*2+0.1, [x,y,z]=catiNokta(t,0); kaynak.push(new THREE.Vector3(x,y-1.2,z));
+    const m=new THREE.Mesh(huzG,huzM.clone()); m.frustumCulled=false; m.visible=false; m.renderOrder=3; SG.add(m); huz.push(m);
+    const kafa=new THREE.Mesh(new THREE.SphereGeometry(0.9,10,8),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false})); kafa.position.copy(kaynak[i]); SG.add(kafa); m.userData.kafa=kafa; }
+  // sahada lekeler
+  const lekM=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,
+    uniforms:{uP:{value:[...Array(N)].map(()=>new THREE.Vector3())},uK:{value:[...Array(N)].map(()=>new THREE.Color())},uI:{value:0},uF:{value:0}},
+    vertexShader:'varying vec2 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vP=position.xz*vec2(1.0,-1.0); gl_Position=projectionMatrix*viewMatrix*w; }',
+    fragmentShader:`uniform vec3 uP[${N}]; uniform vec3 uK[${N}]; uniform float uI, uF; varying vec2 vP; void main(){ vec3 c=vec3(0.0);
+      for(int i=0;i<${N};i++){ vec2 d=vP-uP[i].xy; float r=uP[i].z; c+=uK[i]*exp(-dot(d,d)/(r*r)); }
+      c=c*0.55*uI+vec3(uF*0.35); gl_FragColor=vec4(c,1.0); }`});
+  const lek=new THREE.Mesh(new THREE.PlaneGeometry(120,84).rotateX(-Math.PI/2),lekM); lek.position.y=0.08; lek.visible=false; lek.renderOrder=2; SG.add(lek);
+  // düzlem döndürüldü: position.xy = (x, -z) — lekelerde z işaretini çevir
+  const BEYAZ=new THREE.Color(0xf4f7ff), KIRMIZI=new THREE.Color(0xff1428), MAVI=new THREE.Color(0x9ec4ff);
+  const yon=new THREE.Vector3(), q=new THREE.Quaternion(), ASAGI=new THREE.Vector3(0,-1,0), h1=new THREE.Vector3(), h2=new THREE.Vector3(), c1=new THREE.Color(), c2=new THREE.Color();
+  function desen(p,i,ts,H,C){ const f=i/N*Math.PI*2, ki=i%2;
+    if(p===0){ H.set(Math.cos(ts*0.6+f)*30,0,Math.sin(ts*0.6+f)*20); C.copy(BEYAZ); }                                  // dönen tarama
+    else if(p===1){ H.set(Math.sin(ts*0.9+(ki?0:Math.PI))*42,0,(ki?-1:1)*Math.cos(ts*0.7+f)*16); C.copy(ki?KIRMIZI:BEYAZ); } // kırmızı-beyaz uçtan uca
+    else if(p===2){ const k=kaynak[i]; H.set(-k.x*0.4+Math.sin(ts*0.8+f)*40,160,-k.z*0.4+Math.cos(ts*0.6+f)*40); C.copy(ki?BEYAZ:MAVI); } // göğe
+    else { const a=ts*1.6+f; H.set(Math.cos(a)*6,0,Math.sin(a)*6); C.copy(Math.floor(ts*3)%2?KIRMIZI:BEYAZ); }          // ortada toplanma + flaş
+  }
+  let hedef=0, guc=0, sonT=0;
+  function adim(t){ const ts=t/1000, dt=Math.min(0.1,Math.max(0,ts-sonT)); sonT=ts;
+    guc=THREE.MathUtils.clamp(guc+(hedef?dt:-dt)/1.2,0,1);
+    if(GECE.acik){ for(const s of GECE.spotlar) s.intensity=s.userData.I*(1-0.92*guc); if(GECE.hemi) GECE.hemi.intensity=0.12*(1-0.6*guc); } // şovda projektörler kısılır
+    const gor=guc>0.001; lek.visible=gor; for(const m of huz){ m.visible=gor; m.userData.kafa.material.opacity=guc*0.95; } if(!gor) return;
+    const p=Math.floor(ts/PH)%4, pn=(p+1)%4, gecis=THREE.MathUtils.smoothstep(ts%PH,PH-1.5,PH);
+    const flas=(p===3&&gecis<0.01)?(Math.sin(ts*Math.PI*6)>0.6?1:0):0;
+    for(let i=0;i<N;i++){ desen(p,i,ts,h1,c1); desen(pn,i,ts,h2,c2); h1.lerp(h2,gecis); c1.lerp(c2,gecis);
+      const k=kaynak[i], m=huz[i]; yon.subVectors(h1,k); const L=yon.length(); yon.divideScalar(L);
+      m.position.copy(k); m.quaternion.copy(q.setFromUnitVectors(ASAGI,yon)); const gen=L*0.07; m.scale.set(gen,L,gen);
+      m.material.uniforms.uC.value.copy(c1); m.material.uniforms.uI.value=guc*(0.75+0.25*Math.sin(ts*3+i))+flas;
+      m.userData.kafa.material.color.copy(c1);
+      const yer=h1.y<5; lekM.uniforms.uP.value[i].set(h1.x,-h1.z,yer?4.5+L*0.025:0.01); lekM.uniforms.uK.value[i].copy(c1).multiplyScalar(yer?1:0); }
+    lekM.uniforms.uI.value=guc; lekM.uniforms.uF.value=flas*guc; }
+  return {adim, ac:a=>{hedef=a?1:0;}, get acik(){return !!hedef;}};
+})();
+
 /* ============ v0.18: ortam (gündüz / gece / otomatik) ve stat efektleri yönetici panelinden gelir ============ */
 function gunesYuk(ms){ // İstanbul'da güneşin ufuktan yüksekliği (derece)
   const R=Math.PI/180, n=ms/864e5+2440587.5-2451545, L=(280.46+0.9856474*n)%360, g=((357.528+0.9856003*n)%360)*R;
@@ -690,15 +735,16 @@ function gunesYuk(ms){ // İstanbul'da güneşin ufuktan yüksekliği (derece)
   const ha=((280.46061837+360.98564736629*n)%360+29.0)*R-ra, la=41.04*R;
   return Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(ha))/R; }
 const ORTAM={mod:'gunduz', z:null};
-function ortamUygula(){ let g=ORTAM.mod==='gece'||(ORTAM.mod==='otomatik'&&gunesYuk(Date.now())<-4);
+function ortamUygula(){ let g=ORTAM.mod==='gece'||(ORTAM.mod==='otomatik'&&gunesYuk(Date.now())<-4)||ISIK.acik; // ışık şovu sırasında gece görünümü
   if(url.has('gece')) g=url.get('gece')==='1'; // test: adresle zorla
   if(g!==GECE.acik) GECE.ayarla(g); }
 window.__ORTAM=mod=>{ ORTAM.mod=(mod==='gece'||mod==='otomatik')?mod:'gunduz'; try{ localStorage.setItem('oa_ortam',ORTAM.mod); }catch(_){}
   clearInterval(ORTAM.z); if(ORTAM.mod==='otomatik') ORTAM.z=setInterval(ortamUygula,60000); ortamUygula(); };
 const EFEKT={isci:true, sulama:true};
-window.__EFEKT=(ad,a)=>{ EFEKT[ad]=a!==false; };
+window.__EFEKT=(ad,a)=>{ if(ad==='isik'){ if(url.has('isik')) a=url.get('isik')!=='0'; if(ISIK.acik!==!!a){ ISIK.ac(!!a); ortamUygula(); } return; } EFEKT[ad]=a!==false; };
+if(url.has('isik')) setTimeout(()=>window.__EFEKT('isik',true),500); // test
 window.__GUNES=gunesYuk;
-window.__KARE_IC=[t=>{ ISCI.gor(EFEKT.isci); if(EFEKT.isci) ISCI.adim(t); }, t=>{ SULAMA.gor(EFEKT.sulama); if(EFEKT.sulama) SULAMA.adim(t); }];
+window.__KARE_IC=[t=>{ ISCI.gor(EFEKT.isci); if(EFEKT.isci) ISCI.adim(t); }, t=>{ SULAMA.gor(EFEKT.sulama); if(EFEKT.sulama) SULAMA.adim(t); }, t=>ISIK.adim(t)];
 window.__GECE_YENI=()=>{ if(GECE.acik) GECE.ayarla(true); }; // şehir geç yüklenirse gece ayarını ona da uygula
 
 /* ============ bilgi + kameralar ============ */
@@ -789,7 +835,7 @@ function dongu(t){ tusHareket(t);
     ctl.target.lerpVectors(ucusVeri.ft,ucusVeri.tt,e); cam.position.lerpVectors(ucusVeri.fc,ucusVeri.tc,e); cam.position.y+=Math.sin(Math.PI*e)*(ucusVeri.kavis||0); cam.lookAt(ctl.target); ctl.enabled=false; if(k>=1){const son=ucusVeri.son; ucusVeri=null; ctl.enabled=true; if(son) son(); ctl.update();}}
   else ctl.update();
   if(ctl.target.y<ZEMIN_Y) ctl.target.y=ZEMIN_Y; if(cam.position.y<ZEMIN_Y+1.2) cam.position.y=ZEMIN_Y+1.2;
-  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.18 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
+  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.19 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
 requestAnimationFrame(dongu);
 function koltugaUc(i){const k=koltuklar[i],p=ic(k.t),d=sira(k.kat,k.r).d; const g=window.__statGrubu.position.y;
   const yon=new THREE.Vector3(-p.nx,0,-p.nz); const goz=new THREE.Vector3(k.x,k.y+g+1.25,k.z);
@@ -804,6 +850,6 @@ window.__STAT={THREE,scene,statGrubu:window.__statGrubu,cam,ctl,KM,koltuklar,asi
 { let m='gunduz'; try{ m=localStorage.getItem('oa_ortam')||m; }catch(_){} window.__ORTAM(m); }
 window.__HAZIR=true;
 </script>
-<script type="module" src="uyelik.js?v=5"></script>
+<script type="module" src="uyelik.js?v=6"></script>
 </body>
 </html>

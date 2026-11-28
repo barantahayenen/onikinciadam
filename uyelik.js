@@ -95,7 +95,7 @@ kok.innerHTML = `
   <h4>SOHBET</h4>
   <div class="secim"><button id="ySohbet"></button><button id="yTemizle">🧹 Son mesajları sil</button></div>
   <h4>STAT</h4>
-  <div class="secim"><button id="yIsci"></button><button id="ySulama"></button></div>
+  <div class="secim"><button id="yIsik"></button></div><div class="secim" style="margin-top:6px"><button id="yIsci"></button><button id="ySulama"></button></div>
   <h4>ŞİKÂYETLER</h4><div class="liste" id="ySikayet"></div>
   <h4>SUSTURULANLAR</h4><div class="liste" id="ySustur"></div>
   <button id="yKapat" class="ana" style="width:100%;margin-top:16px">Kapat</button>
@@ -302,7 +302,7 @@ const koltuk = new Map();   // n → {u,a}
 const uidN = new Map();     // uid → n
 const cevrimici = new Set();// uid
 let ben = null, benN = null, benAd = null, yonetici = false;
-const AYAR = {ortam: 'gunduz', duyuru: '', sohbetKapali: false, isci: true, sulama: true}; // yönetici ayarları (ayar/…)
+const AYAR = {ortam: 'gunduz', duyuru: '', sohbetKapali: false, isci: true, sulama: true, isik: false}; // yönetici ayarları (ayar/…)
 const figSira = [];         // figür sırası → n
 const nFig = new Map();     // n → figür sırası
 const SIFIR = new THREE.Vector3(0, 0, 0), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), renk = new THREE.Color(), renk2 = new THREE.Color();
@@ -645,8 +645,8 @@ yazmaDurumu();
 const ORTAM_AD = {gunduz: 'Gündüz', gece: 'Gece', otomatik: 'Otomatik'};
 onValue(ref(db, 'ayar'), s => {
   const v = s.val() || {};
-  AYAR.ortam = v.ortam || 'gunduz'; AYAR.duyuru = v.duyuru || ''; AYAR.sohbetKapali = v.sohbetKapali === true; AYAR.isci = v.isci !== false; AYAR.sulama = v.sulama !== false;
-  window.__ORTAM?.(AYAR.ortam); window.__EFEKT?.('isci', AYAR.isci); window.__EFEKT?.('sulama', AYAR.sulama);
+  AYAR.ortam = v.ortam || 'gunduz'; AYAR.duyuru = v.duyuru || ''; AYAR.sohbetKapali = v.sohbetKapali === true; AYAR.isci = v.isci !== false; AYAR.sulama = v.sulama !== false; AYAR.isik = v.efekt?.isik === true;
+  window.__ORTAM?.(AYAR.ortam); window.__EFEKT?.('isci', AYAR.isci); window.__EFEKT?.('sulama', AYAR.sulama); window.__EFEKT?.('isik', AYAR.isik);
   $('uDuyuruYazi').textContent = AYAR.duyuru; ac('uDuyuru', !!AYAR.duyuru);
   yazmaDurumu(); yonetimCiz();
 }, e => console.warn('ayar', e));
@@ -663,6 +663,7 @@ function yonetimCiz() {
   $('yOrtamNot').textContent = AYAR.ortam === 'otomatik' ? `İstanbul saatine göre: güneş batınca gece, doğunca gündüz olur (şu an ${gy < -4 ? 'gece' : 'gündüz'}).` : 'Şu an herkes için: ' + ORTAM_AD[AYAR.ortam] + '.';
   if (document.activeElement !== $('yDuyuru')) $('yDuyuru').value = AYAR.duyuru;
   $('ySohbet').textContent = AYAR.sohbetKapali ? '🔒 Sohbet kapalı → aç' : '💬 Sohbet açık → kapat'; $('ySohbet').classList.toggle('sec', AYAR.sohbetKapali);
+  $('yIsik').textContent = AYAR.isik ? '🎆 Işık şovu açık → kapat' : '🎆 Işık şovunu başlat'; $('yIsik').classList.toggle('sec', AYAR.isik);
   $('yIsci').textContent = '🦺 Görevliler: ' + (AYAR.isci ? 'açık' : 'kapalı'); $('yIsci').classList.toggle('sec', AYAR.isci);
   $('ySulama').textContent = '💦 Çim sulama: ' + (AYAR.sulama ? 'açık' : 'kapalı'); $('ySulama').classList.toggle('sec', AYAR.sulama);
   // şikâyetler
@@ -686,6 +687,7 @@ $('yOrtam').onclick = e => { const o = e.target.closest('button')?.dataset.o; if
 $('yDuyuruYay').onclick = () => { const d = $('yDuyuru').value.trim().replace(/\s+/g, ' ').slice(0, 140); if (!d) { toast('Önce duyuruyu yaz.'); return; } $('yDuyuru').blur(); ayarYaz('duyuru', d, 'Duyuru yayında.'); };
 $('yDuyuruKaldir').onclick = () => { $('yDuyuru').value = ''; ayarYaz('duyuru', null, 'Duyuru kaldırıldı.'); };
 $('ySohbet').onclick = () => ayarYaz('sohbetKapali', !AYAR.sohbetKapali, AYAR.sohbetKapali ? 'Sohbet açıldı.' : 'Sohbet kapatıldı.');
+$('yIsik').onclick = () => ayarYaz('efekt/isik', !AYAR.isik, AYAR.isik ? 'Işık şovu kapandı.' : 'Işık şovu başladı (herkeste).');
 $('yIsci').onclick = () => ayarYaz('isci', !AYAR.isci);
 $('ySulama').onclick = () => ayarYaz('sulama', !AYAR.sulama);
 $('yTemizle').onclick = async () => { const n = mesajlar.size; if (!n) { toast('Silinecek mesaj yok.'); return; } if (!confirm(`Sohbetteki son ${n} mesaj herkes için silinsin mi?`)) return;
