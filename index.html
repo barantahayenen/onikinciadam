@@ -287,6 +287,86 @@ const bantDoku=dokuYap(512,512,(g,w,h)=>{
 });
 scene.add(serit(UST_D0-0.3,BANT_Y0,BANT_Y0+BANT_H,new THREE.MeshStandardMaterial({map:bantDoku,side:THREE.DoubleSide}),0,360,9));
 scene.add(serit(UST_D0-0.32,UST_Y0-0.6,UST_Y0+0.8,new THREE.MeshStandardMaterial({color:0x111112,side:THREE.DoubleSide}))); // üst kat ön korkuluk
+// tribün pankartı (Kapalı · tam karşı alt kat ön duvar ortası, taraftarların önü; görsele birebir sadık gündüz/gece doku)
+{
+  const pankartYap=gece=>{const c=document.createElement('canvas'); c.width=3840; c.height=590; const g=c.getContext('2d'), W=c.width, H=c.height;
+    const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8;
+    const ciz=(arma)=>{
+      // Fotoğraftaki kırık beyaz bez zemin (gece modunda projektör aydınlatmalı)
+      g.fillStyle=gece?'#dcd9d0':'#edeae1'; g.fillRect(0,0,W,H);
+      // Doğal kumaş kıvrımları (düzensiz dikey pileler + yumuşak yatay gergi izi)
+      const gr=g.createLinearGradient(0,0,W,0);
+      [0,.04,.09,.14,.19,.25,.31,.38,.45,.52,.59,.66,.73,.79,.85,.91,.96,1].forEach((p,i)=>
+        gr.addColorStop(p,i%2?'rgba(0,0,0,.065)':'rgba(255,255,255,.06)'));
+      g.fillStyle=gr; g.fillRect(0,0,W,H);
+      const vg=g.createLinearGradient(0,0,0,H);
+      vg.addColorStop(0,'rgba(0,0,0,.18)'); vg.addColorStop(.06,'rgba(0,0,0,0)'); vg.addColorStop(.86,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(0,0,0,.22)');
+      g.fillStyle=vg; g.fillRect(0,0,W,H);
+      if(gece){const sp=g.createRadialGradient(W*0.5,H*0.5,140,W*0.5,H*0.5,W*0.56);
+        sp.addColorStop(0,'rgba(255,252,242,.16)'); sp.addColorStop(1,'rgba(0,0,0,.22)'); g.fillStyle=sp; g.fillRect(0,0,W,H);}
+      // Üst korkuluk bağ ipleri
+      g.fillStyle='#242528'; for(let i=0;i<=32;i++) g.fillRect(48+i*(W-96)/32-3,0,6,12);
+      const kalkan=(cx,cy,sw,sh)=>{const x0=cx-sw/2,y0=cy-sh/2,px=nx=>x0+nx*sw,py=ny=>y0+ny*sh; g.beginPath();
+        g.moveTo(px(.5),py(.03)); g.bezierCurveTo(px(.37),py(.03),px(.28),py(.09),px(.16),py(0));
+        g.quadraticCurveTo(px(.11),py(.11),px(0),py(.18)); g.bezierCurveTo(px(.17),py(.37),px(-.02),py(.41),px(.01),py(.65));
+        g.bezierCurveTo(px(.04),py(.87),px(.32),py(.83),px(.5),py(1)); g.bezierCurveTo(px(.68),py(.83),px(.96),py(.87),px(.99),py(.65));
+        g.bezierCurveTo(px(1.02),py(.41),px(.83),py(.37),px(1),py(.18)); g.quadraticCurveTo(px(.89),py(.11),px(.84),py(0));
+        g.bezierCurveTo(px(.72),py(.09),px(.63),py(.03),px(.5),py(.03)); g.closePath();};
+      const yazi=(parca,x,y,maxW,boy,sx)=>{g.font=`900 ${boy}px "Arial Narrow",Arial,system-ui`;
+        const wL=parca.map(([s,a])=>a?boy*0.82*sx:g.measureText(s).width*sx), topW=wL.reduce((a,b)=>a+b,0), f=Math.min(1,maxW/topW);
+        let cx=x-(topW*f)/2; g.textAlign='left'; g.textBaseline='middle';
+        parca.forEach(([s,a],i)=>{const w=wL[i]*f;
+          if(a){ // Çarşı el boyaması kırmızı A: yukarı sağa eğimli yatay çizgi
+            const mx=cx+w/2, rx=boy*0.35*sx*f, ry=boy*0.27*f, my=y-boy*0.03;
+            g.save(); g.strokeStyle='#b8191f'; g.lineCap='round'; g.lineJoin='round'; g.lineWidth=boy*0.070*f;
+            g.beginPath(); g.ellipse(mx,my,rx,ry,-0.08,0.15,Math.PI*2.05); g.stroke();
+            g.beginPath(); g.moveTo(mx-rx*1.1,my+ry*1.28); g.lineTo(mx+rx*0.04,my-ry*1.38); g.lineTo(mx+rx*1.1,my+ry*1.22);
+            g.moveTo(mx-rx*1.28,my+ry*0.36); g.lineTo(mx+rx*1.30,my-ry*0.16); g.stroke(); g.restore();
+          }else{g.save(); g.translate(cx,y); g.scale(sx*f,1); g.fillStyle='#151618'; g.fillText(s,0,0); g.restore();}
+          cx+=w;});};
+      // Sol: İŞGALE İSYAN · Sağ: FİLİSTİNE ÖZGÜRLÜK (geniş pankartta dengeli yerleşim)
+      yazi([['İŞGALE İSY',false],['A',true],['N',false]],760,312,1320,420,0.66);
+      yazi([['FİLİSTİNE ÖZGÜRLÜK',false]],3075,312,1340,420,0.50);
+      // Orta: büyük ve yanlara hafif açılı 3 kalkan (Filistin · BJK 1903 · Türkiye)
+      const sw=204, sh=276, sy=198, bjkW=Math.round(sh*464/594);
+      // 1. Sol kalkan: Filistin bayrağı (-3° eğim)
+      g.save(); g.translate(1698,sy); g.rotate(-0.055);
+      kalkan(0,0,sw,sh); g.save(); g.clip();
+      g.fillStyle='#19783c'; g.fillRect(-sw/2,-sh/2,sw*0.35,sh);
+      g.fillStyle='#f3f1ea'; g.fillRect(-sw/2+sw*0.35,-sh/2,sw*0.30,sh);
+      g.fillStyle='#161719'; g.fillRect(-sw/2+sw*0.65,-sh/2,sw*0.36,sh);
+      g.fillStyle='#b8191f'; g.beginPath(); g.moveTo(-sw/2,-sh/2); g.lineTo(sw/2,-sh/2); g.lineTo(0,-sh/2+sh*0.43); g.closePath(); g.fill();
+      g.restore(); g.strokeStyle='#161719'; g.lineWidth=5; kalkan(0,0,sw,sh); g.stroke(); g.restore();
+      // 2. Orta kalkan: BJK 1903 arması
+      if(arma){g.drawImage(arma,0,174,464,594,1920-bjkW/2,sy-sh/2,bjkW,sh);}
+      else{g.save(); kalkan(1920,sy,bjkW,sh); g.clip(); g.fillStyle='#141416'; g.fillRect(1920-bjkW/2,sy-sh/2,bjkW,sh); g.fillStyle='#f3f1ea'; g.fillRect(1920-bjkW*0.2,sy-sh/2,bjkW*0.14,sh); g.fillRect(1920+bjkW*0.06,sy-sh/2,bjkW*0.14,sh); g.restore(); g.strokeStyle='#161719'; g.lineWidth=5; kalkan(1920,sy,bjkW,sh); g.stroke();}
+      // 3. Sağ kalkan: Türk bayrağı (+3° eğim, üstte yıldız · altta yukarı bakan hilal)
+      g.save(); g.translate(2142,sy); g.rotate(0.055);
+      kalkan(0,0,sw,sh); g.save(); g.clip();
+      g.fillStyle='#b41920'; g.fillRect(-sw/2,-sh/2,sw,sh);
+      g.fillStyle='#f7f6f2'; g.beginPath(); g.arc(0,sh*0.06,sw*0.29,0,7); g.fill();
+      g.fillStyle='#b41920'; g.beginPath(); g.arc(0,-sh*0.01,sw*0.23,0,7); g.fill();
+      g.fillStyle='#f7f6f2'; g.beginPath();
+      for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?sw*0.052:sw*0.135; i?g.lineTo(Math.cos(a)*r,-sh*0.24+Math.sin(a)*r):g.moveTo(Math.cos(a)*r,-sh*0.24+Math.sin(a)*r);}
+      g.closePath(); g.fill(); g.restore(); g.strokeStyle='#161719'; g.lineWidth=5; kalkan(0,0,sw,sh); g.stroke(); g.restore();
+      // Alt yazı: ÇARŞI BİNGÖL
+      yazi([['Ç',false],['A',true],['RŞI BİNGÖL',false]],1920,462,680,114,0.72);
+    };
+    return {t,ciz};};
+  const gunduzP=pankartYap(false), geceP=pankartYap(true);
+  gunduzP.ciz(null); geceP.ciz(null);
+  const ai=new Image(); ai.onload=()=>{gunduzP.ciz(ai); gunduzP.t.needsUpdate=true; geceP.ciz(ai); geceP.t.needsUpdate=true;}; ai.src='arma.png';
+  const NX=64, NY=6, yarim=5.60, y0=0.08, y1=1.80, pos=[], uv=[], idx=[];
+  for(let j=0;j<=NY;j++){const v=j/NY, y=y0+(y1-y0)*v;
+    for(let i=0;i<=NX;i++){const u=i/NX, x=(1-2*u)*yarim, d=-0.24-(1-v)*0.06+0.025*Math.sin(u*Math.PI*18)*(1-v),
+      z=B*Math.pow(Math.max(0,1-Math.pow(Math.abs(x)/A,AYAR.n)),2/AYAR.n)+d;
+      pos.push(x,y,z); uv.push(u,v);}}
+  for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const a=j*(NX+1)+i, b=a+NX+1; idx.push(a,a+1,b,a+1,b+1,b);}
+  const pg=new THREE.BufferGeometry(); pg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); pg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); pg.setIndex(idx); pg.computeVertexNormals();
+  const pankartMat=new THREE.MeshStandardMaterial({map:gunduzP.t,emissiveMap:gunduzP.t,emissive:0xffffff,emissiveIntensity:0.08,roughness:0.9,side:THREE.DoubleSide});
+  scene.add(new THREE.Mesh(pg,pankartMat));
+  window.__PANKART_MOD=g=>{const tx=g?geceP.t:gunduzP.t; pankartMat.map=tx; pankartMat.emissiveMap=tx; pankartMat.emissive.setHex(g?0xfff6e5:0xffffff); pankartMat.emissiveIntensity=g?0.85:0.08; pankartMat.needsUpdate=true;};
+}
 // saha kenarı: koyu duvar + LED reklam bandı
 const panoDoku=dokuYap(512,32,(g,w,h)=>{g.fillStyle='#0e0e10';g.fillRect(0,0,w,h);g.fillStyle='#f0f0f0';g.font='800 18px system-ui,Arial';g.textBaseline='middle';g.fillText('RUHUMUZ BURADA!',20,h/2+1);g.fillText('12. ADAM',300,h/2+1);g.fillStyle='#e30a17';g.fillRect(420,10,50,12);});
 scene.add(serit(-0.15,0,ALT_BAS+0.6,new THREE.MeshStandardMaterial({map:panoDoku,side:THREE.DoubleSide}),0,360,16));
@@ -762,6 +842,7 @@ const GECE=(()=>{
     if(g) spotKur(); for(const s of spotlar){ s.intensity=g?s.userData.I:0; s.visible=g; }
     scene.environment=g?null:gunduzEnv; // gece gök yansıması yok (sonradan yüklenen şehir dahil her şeye uygulanır)
     for(const m of binalar()){ m.emissive.set(g?0x5a4426:0x000000); m.emissiveIntensity=g?0.45:1; }
+    window.__PANKART_MOD?.(g);
     renderer.toneMappingExposure=g?0.5:0.5;
   }
   return {ayarla, spotlar, hemi, get acik(){return acik;}};
