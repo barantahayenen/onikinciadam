@@ -492,7 +492,7 @@ async function koltugaGec(n) {
   const eski = benN;
   try { await update(ref(db), {['koltuk/' + eski]: null, ['koltuk/' + n]: {u: ben.uid, a: benAd}, ['uye/' + ben.uid]: String(n)}); }
   catch (e) { toast('Geçilemedi: koltuk az önce dolmuş olabilir.'); return; }
-  benN = n; benYenile(); varlikBaslat(); toast('Yeni koltuğun hazır 🪑'); S.koltugaUc(nIndeks(n));
+  benN = n; benYenile(); varlikBaslat(); toast('Yeni koltuğun hazır 🪑'); S.gozumden(nIndeks(n), gir => { benAvatar.visible = !gir && !!benN; }); // yeni yerinden bak
 }
 document.getElementById('bilet').addEventListener('click', e => { const b = e.target.closest('[data-gec]'); if (b) koltugaGec(+b.dataset.gec); });
 
