@@ -1,6 +1,11 @@
 index.html
 uyelik.js
+duello.js
 isik-yazisi.js
+ses-efekt.js
+ekran-ve-sponsor.js
+loca-ve-atmosfer.js
+oyuncu-ve-gelir.js
 arma.png
 cevre.json
 sarki_efkar.mp3
