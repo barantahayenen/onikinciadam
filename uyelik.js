@@ -20,7 +20,7 @@ const YONETICI_EPOSTA = 'baranyenenofficial@gmail.com';
 
 /* ---------------- stil + arayüz ---------------- */
 const css = `
-#uyelik{position:fixed;inset:0;pointer-events:none;z-index:8;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#uyelik{position:fixed;inset:0;pointer-events:none;z-index:10;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 #uyelik button{font:800 13px system-ui;border-radius:10px;border:1px solid #444;background:rgba(12,12,13,.92);color:#fff;padding:9px 12px;cursor:pointer}
 #uyelik button.ana{background:#f5f5f2;color:#0c0c0d;border-color:#f5f5f2}
 #uyelik button.kirmizi{background:#e30a17;border-color:#e30a17}
@@ -72,6 +72,7 @@ const css = `
 .u-yon .oge .dug{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}.u-yon .oge .dug button{padding:5px 8px!important;font-size:11.5px!important}
 .u-yon .bos{font-size:12px;opacity:.55}
 .u-yon .sayi{display:flex;gap:8px}.u-yon .sayi div{flex:1;background:#1d1d20;border-radius:10px;padding:8px;text-align:center;font:600 11px system-ui;opacity:.9}.u-yon .sayi b{display:block;font:900 20px system-ui}
+.kapi .u-ust,.kapi .u-hareket,.kapi .u-sohbet,.kapi .u-dolap,.kapi .u-duyuru,.kapi .u-isim,.kapi .u-balon,.kapi .u-emoji{display:none!important}
 @media (max-width:640px){.u-ust{top:62px}.u-duyuru{top:142px;bottom:auto;left:12px;right:12px;transform:none;width:auto;max-width:none;font-size:12.5px}.u-dolap h4{margin:7px 0 4px}.u-secenek button{height:34px}}
 `;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
@@ -438,7 +439,6 @@ function benYenile() {
   if (benN) {
     S.kameraEkle('kamGoz', '👀 Gözümden', () => S.gozumden(nIndeks(benN), gir => { benAvatar.visible = !gir && !!benN; }));
     S.kameraEkle('kamYer', '🙋 Yerim', () => S.yerim(nIndeks(benN)));
-    if (!ilkYerim && !S.kameraOynadi) { ilkYerim = true; setTimeout(() => { if (!S.kameraOynadi && benN) S.yerim(nIndeks(benN)); }, 600); }
   } else { S.kameraSil('kamYer'); S.kameraSil('kamGoz'); }
 }
 let ilkYerim = false; // giriş yapmış kullanıcı siteyi açınca kamera bir kez kendi yerine uçar
@@ -532,12 +532,12 @@ onAuthStateChanged(auth, async u => {
   await varlikBitir();
   ben = u; benN = null; benAd = null; benYenile();
   yonetici = !!(u && u.email === YONETICI_EPOSTA && u.emailVerified); yonetimDurum();
-  if (!u) { $('uGirisBtn').textContent = 'Kayıt ol / Giriş'; yazmaDurumu(); mesajlariYenidenCiz(); return; }
+  if (!u) { $('uGirisBtn').textContent = 'Kayıt ol / Giriş'; yazmaDurumu(); mesajlariYenidenCiz(); kapiAuth = true; kapiDurum(); if (stadaGirdi && KAPI) location.reload(); return; }
   ac('uGiris', false);
   const s = await get(ref(db, 'uye/' + u.uid)).catch(() => null);
   if (s && s.exists()) { benN = +s.val(); const kk = koltuk.get(benN) || (await get(ref(db, 'koltuk/' + benN))).val(); benAd = kk?.a; koltugumOldu(); }
   else { $('uGirisBtn').textContent = 'Koltuğunu al'; ac('uKoltuk'); setTimeout(() => $('uAd').focus(), 50); }
-  yazmaDurumu(); mesajlariYenidenCiz();
+  yazmaDurumu(); mesajlariYenidenCiz(); kapiAuth = true; kapiDurum();
 });
 function koltugumOldu() {
   $('uGirisBtn').textContent = '👤 ' + (benAd || 'Hesabım');
@@ -589,7 +589,7 @@ $('uHesapSil').onclick = async () => {
     await update(ref(db), g);
     await remove(ref(db, 'gorunum/' + ben.uid)).catch(() => {}); await remove(ref(db, 'hareket/' + ben.uid)).catch(() => {});
     await deleteUser(ben);
-    ac('uHesap', false); toast('Hesabın silindi.');
+    ac('uHesap', false); toast('Hesabın silindi.'); setTimeout(() => location.reload(), 1200);
   } catch (e) {
     if (e.code === 'auth/requires-recent-login') { $('uHesapHata').textContent = 'Güvenlik için çıkış yapıp tekrar giriş yap, sonra yeniden dene.'; }
     else hataYaz('uHesapHata', e);
@@ -647,7 +647,7 @@ yazmaDurumu();
 /* ---------------- v0.18: ayarlar (herkes okur) + yönetim paneli (yalnız yönetici) ---------------- */
 const ORTAM_AD = {gunduz: 'Gündüz', gece: 'Gece', otomatik: 'Otomatik'};
 onValue(ref(db, 'ayar'), s => {
-  const v = s.val() || {};
+  const v = s.val() || {}; kapiAyar = true;
   AYAR.ortam = v.ortam || 'gunduz'; AYAR.duyuru = v.duyuru || ''; AYAR.sohbetKapali = v.sohbetKapali === true; AYAR.isci = v.isci !== false; AYAR.sulama = v.sulama !== false; AYAR.isik = v.efekt?.isik === true; AYAR.ses = typeof v.efekt?.ses === 'number' ? v.efekt.ses : 0; AYAR.parca = PARCA[v.efekt?.sesParca] ? v.efekt.sesParca : 'efkar';
   AYAR.arma = v.efekt?.arma === true;
   window.__ORTAM?.(AYAR.ortam); window.__EFEKT?.('isci', AYAR.isci); window.__EFEKT?.('sulama', AYAR.sulama);
@@ -672,7 +672,9 @@ function yonetimCiz() {
   $('yIsik').textContent = AYAR.isik ? 'Klasik şovu kapat' : 'Klasik şovu başlat'; $('yIsik').classList.toggle('sec', AYAR.isik);
   $('yArma').textContent = AYAR.arma ? 'Arma şovunu kapat' : 'Arma şovunu başlat'; $('yArma').classList.toggle('sec', AYAR.arma);
   $('yIsikNot').textContent = AYAR.isik && AYAR.arma ? 'Klasik şov beklemede. Arma kapanınca devam eder.' : '';
-  $('ySes').innerHTML = Object.entries(PARCA).map(([k, p]) => `<button data-p="${k}" class="${AYAR.ses && AYAR.parca === k ? 'sec' : ''}">${AYAR.ses && AYAR.parca === k ? '⏹ ' : '🎵 '}${p.ad}</button>`).join('');
+  { const su = AYAR.ses ? sesKonum().k : null;
+    $('ySes').innerHTML = Object.entries(PARCA).map(([k, p]) => `<button data-p="${k}" class="${su === k ? 'sec' : ''}">${su === k ? '▶ ' : '🎵 '}${p.ad}</button>`).join('') +
+      (AYAR.ses ? '<button data-p="dur">⏹ Durdur</button>' : '') + `<div class="u-bilgi" style="padding:6px 0 0;width:100%">${AYAR.ses ? 'Sırayla çalıyor, sondan sonra başa döner. Bir parçaya basınca oradan başlar.' : 'Bir parçaya bas: oradan başlayıp sırayla hepsi çalar.'}</div>`; }
   $('yIsci').textContent = '🦺 Görevliler: ' + (AYAR.isci ? 'açık' : 'kapalı'); $('yIsci').classList.toggle('sec', AYAR.isci);
   $('ySulama').textContent = '💦 Çim sulama: ' + (AYAR.sulama ? 'açık' : 'kapalı'); $('ySulama').classList.toggle('sec', AYAR.sulama);
   // şikâyetler
@@ -699,8 +701,8 @@ $('ySohbet').onclick = () => ayarYaz('sohbetKapali', !AYAR.sohbetKapali, AYAR.so
 $('yIsik').onclick = () => ayarYaz('efekt/isik', !AYAR.isik, AYAR.isik ? 'Işık şovu kapandı.' : 'Işık şovu başladı (herkeste).');
 $('yArma').onclick = () => ayarYaz('efekt/arma', !AYAR.arma, AYAR.arma ? 'Arma şovu kapandı.' : 'Arma şovu başladı.');
 $('ySes').onclick = async e => { const k = e.target.closest('button')?.dataset.p; if (!k) return;
-  const dur = AYAR.ses && AYAR.parca === k;
-  try { await update(ref(db, 'ayar/efekt'), dur ? {ses: 0} : {ses: serverTimestamp(), sesParca: k}); toast(dur ? 'Tezahürat durdu.' : PARCA[k].ad + ' başladı (herkeste).'); }
+  const dur = k === 'dur';
+  try { await update(ref(db, 'ayar/efekt'), dur ? {ses: 0} : {ses: serverTimestamp(), sesParca: k}); toast(dur ? 'Tezahürat durdu.' : PARCA[k].ad + ' başladı, sırayla devam edecek (herkeste).'); }
   catch (er) { console.warn(er); toast('Kaydedilemedi (yetki?).'); } };
 $('yIsci').onclick = () => ayarYaz('isci', !AYAR.isci);
 $('ySulama').onclick = () => ayarYaz('sulama', !AYAR.sulama);
@@ -720,24 +722,66 @@ $('uYon').onclick = async e => { const b = e.target.closest('button'); if (!b) r
 /* ---------------- v0.20: tezahürat sesi — yönetici başlatır, herkeste aynı yerden çalar (döngü); ziyaretçi kendi sesini kısabilir ---------------- */
 let sunucuFark = 0; onValue(ref(db, '.info/serverTimeOffset'), s => { sunucuFark = s.val() || 0; });
 const PARCA = {efkar: {ad: 'Sen Benim Her Gece Efkârım', dosya: 'sarki_efkar.mp3', sure: 97.12}, ates: {ad: 'Ateşini Yolla Bana', dosya: 'sarki_ates.mp3', sure: 119.67}, outro: {ad: 'Wegh – Outro', dosya: 'sarki_outro.mp3', sure: 73.93}};
-const ses = new Audio(); ses.loop = true; ses.preload = 'none';
-let sesKapali = false; try { sesKapali = localStorage.getItem('oa_ses') === '0'; } catch (e) {}
-let sesBekliyor = false; // tarayıcı izin vermedi: ilk dokunuşta başlat
-function sesYer() { const d = ses.duration || PARCA[AYAR.parca].sure; return (((Date.now() + sunucuFark - AYAR.ses) / 1000) % d + d) % d; }
+const LISTE = Object.keys(PARCA); // v0.22: çalma listesi — seçilen parçadan başlar, biri bitince sıradakine geçer, sonuncudan sonra başa döner
+const ses = new Audio(); ses.preload = 'none';
+let sesKapali = false; try { sesKapali = sessionStorage.getItem('oa_ses') === '0'; } catch (e) {} // her girişte ses açık başlar; kısma yalnız bu ziyaret için
+let sesBekliyor = false, sesK = null; // tarayıcı izin vermedi: ilk dokunuşta başlat
+function sesKonum() { // herkeste aynı: başlangıç zamanından bu yana geçen süre → hangi parça, kaçıncı saniye
+  const i0 = Math.max(0, LISTE.indexOf(AYAR.parca)), top = LISTE.reduce((a, k) => a + PARCA[k].sure, 0);
+  let g = (((Date.now() + sunucuFark - AYAR.ses) / 1000) % top + top) % top;
+  for (let j = 0; j < LISTE.length; j++) { const k = LISTE[(i0 + j) % LISTE.length]; if (g < PARCA[k].sure) return {k, sn: g}; g -= PARCA[k].sure; }
+  return {k: LISTE[i0], sn: 0};
+}
+const sesAktif = () => !!AYAR.ses && !sesKapali && stadaGirdi;
 function sesUygula() {
-  const btn = $('uSesBtn'); btn.style.display = AYAR.ses ? 'block' : 'none'; btn.textContent = sesKapali ? '🔇' : '🔊'; btn.classList.toggle('kirmizi', !!AYAR.ses && !sesKapali && !sesBekliyor);
-  if (!AYAR.ses || sesKapali) { ses.pause(); sesBekliyor = false; return; }
-  const dosya = PARCA[AYAR.parca].dosya; if (!ses.src.endsWith(dosya)) { ses.src = dosya; ses.load(); }
-  const basla = () => { try { ses.currentTime = sesYer(); } catch (e) {} ses.play().then(() => { sesBekliyor = false; sesUygulaBtn(); sesEsitle(); }).catch(() => { sesBekliyor = true; sesUygulaBtn(); toast('🎵 Statta tezahürat var — dinlemek için ekrana dokun', 4000); }); };
+  const btn = $('uSesBtn'); btn.style.display = AYAR.ses ? 'block' : 'none'; btn.textContent = sesKapali ? '🔇' : '🔊'; sesUygulaBtn();
+  if (!sesAktif()) { ses.pause(); sesBekliyor = false; return; }
+  const {k} = sesKonum(), dosya = PARCA[k].dosya; btn.title = '🎵 ' + PARCA[k].ad;
+  if (sesK !== k || !ses.src.endsWith(dosya)) { sesK = k; ses.src = dosya; ses.load(); }
+  const basla = () => { const n = sesKonum(); if (n.k !== sesK) return sesUygula(); try { ses.currentTime = n.sn; } catch (e) {}
+    ses.play().then(() => { sesBekliyor = false; sesUygulaBtn(); }).catch(() => { sesBekliyor = true; sesUygulaBtn(); toast('🎵 Statta tezahürat var — dinlemek için ekrana dokun', 4000); }); };
   if (ses.readyState >= 1) basla(); else ses.addEventListener('loadedmetadata', basla, {once: true});
 }
-function sesEsitle() { if (!AYAR.ses || sesKapali || ses.paused) return; const f = sesYer() - ses.currentTime, d = ses.duration || 1; if (Math.min(Math.abs(f), d - Math.abs(f)) > 1.2) { try { ses.currentTime = sesYer(); } catch (e) {} } }
-setInterval(sesEsitle, 4000); // geç yüklenen/atlayan ses herkesle aynı yere çekilir
-function sesUygulaBtn() { $('uSesBtn').classList.toggle('kirmizi', !!AYAR.ses && !sesKapali && !sesBekliyor); }
-addEventListener('pointerdown', () => { if (sesBekliyor && AYAR.ses && !sesKapali) sesUygula(); }, true);
-$('uSesBtn').onclick = () => { sesKapali = !sesKapali; try { localStorage.setItem('oa_ses', sesKapali ? '0' : '1'); } catch (e) {} sesBekliyor = false; sesUygula(); };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && AYAR.ses && !sesKapali) sesUygula(); }); // sekmeye dönünce yeniden eşitle
+function sesEsitle() { if (!sesAktif() || sesBekliyor) return; const n = sesKonum();
+  if (n.k !== sesK) return sesUygula();                                  // sıradaki parçaya geçme zamanı
+  if (ses.paused && ses.readyState >= 1 && n.sn < PARCA[n.k].sure - 1) return sesUygula();
+  if (!ses.paused && Math.abs(n.sn - ses.currentTime) > 1.2) { try { ses.currentTime = n.sn; } catch (e) {} } }
+setInterval(sesEsitle, 1000);
+ses.addEventListener('ended', () => setTimeout(sesEsitle, 150));
+function sesUygulaBtn() { $('uSesBtn').classList.toggle('kirmizi', sesAktif() && !sesBekliyor); }
+addEventListener('pointerdown', () => { if (sesBekliyor && sesAktif()) sesUygula(); }, true);
+$('uSesBtn').onclick = () => { sesKapali = !sesKapali; try { sessionStorage.setItem('oa_ses', sesKapali ? '0' : '1'); } catch (e) {} sesBekliyor = false; sesUygula(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && sesAktif()) sesUygula(); }); // sekmeye dönünce yeniden eşitle
 
-window.__sesDurum = () => ({calıyor: !ses.paused, parca: AYAR.parca, sn: +ses.currentTime.toFixed(1), olmali: AYAR.ses ? +sesYer().toFixed(1) : null});
+/* ---------------- v0.22: açılış kapısı — yüklenene kadar yükleniyor ekranı; stat yalnız giriş yapmış, koltuğu olan üyeye açılır ---------------- */
+const KAPI = !new URLSearchParams(location.search).has('kapisiz'); // test: ?kapisiz
+let stadaGirdi = false, kapiAuth = false, kapiAyar = false, kapiT0 = performance.now();
+function acilisYaz(durum, dugmeler) { $('acDurum') && ($('acDurum').textContent = durum); const d = document.getElementById('acDug'); if (!d) return;
+  d.innerHTML = ''; for (const [ad, fn, ikinci] of dugmeler) { const b = document.createElement('button'); b.textContent = ad; if (ikinci) b.className = 'ikinci'; b.onclick = fn; d.appendChild(b); d.appendChild(document.createElement('br')); } }
+let kapiSon = '';
+function kapiDurum() {
+  if (stadaGirdi) return;
+  const hazir = kapiAuth && kapiAyar && (window.__CEVRE || performance.now() - kapiT0 > 15000);
+  if (!hazir) { kapiSon = ''; return acilisYaz(!kapiAuth || !kapiAyar ? 'Tribünler açılıyor…' : 'Şehir yükleniyor…', []); }
+  const bar = document.getElementById('acBar'); if (bar) bar.style.width = '100%';
+  if (!KAPI) return stadaGir();
+  const anahtar = (ben ? ben.uid : '-') + '|' + (benN || '-');
+  if (anahtar === kapiSon) return; kapiSon = anahtar;
+  if (!ben) acilisYaz('Stada girmek için kayıt ol ya da giriş yap.', [['Kayıt ol / Giriş', () => { ac('uGiris'); }]]);
+  else if (!benN) acilisYaz('Son adım: koltuğunu al.', [['🪑 Koltuğumu al', () => { ac('uKoltuk'); setTimeout(() => $('uAd').focus(), 50); }], ['Çıkış yap', async () => { await signOut(auth); }, true]]);
+  else acilisYaz(`Hoş geldin ${benAd || ''}! Koltuğun seni bekliyor.`, [['🏟 Stada gir', stadaGir]]);
+}
+setInterval(kapiDurum, 400);
+function stadaGir() {
+  if (stadaGirdi) return; stadaGirdi = true;
+  document.body.classList.remove('kapi'); const o = document.getElementById('acilis'); if (o) { o.classList.add('kapan'); setTimeout(() => o.remove(), 800); }
+  sesUygula(); // "Stada gir" dokunuşu tarayıcıya ses izni verir
+  if (benN && !S.kameraOynadi) { // genel görünümden kendi yerine uç
+    S.cam.position.set(170, 130, 190); S.ctl.target.set(0, 8, 0); S.ctl.update();
+    setTimeout(() => { if (!S.kameraOynadi && benN) S.yerim(nIndeks(benN)); }, 900);
+  }
+}
+
+window.__sesDurum = () => ({calıyor: !ses.paused, parca: sesK, sn: +ses.currentTime.toFixed(1), olmali: AYAR.ses ? sesKonum() : null});
 window.__UYELIK = {db, auth, koltuk, cevrimici, nIndeks, indeksN, get ben() { return ben; }, get benN() { return benN; }, FIG};
 window.__UYELIK_HAZIR = true;
