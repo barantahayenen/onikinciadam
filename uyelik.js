@@ -96,7 +96,7 @@ kok.innerHTML = `
   <h4>SOHBET</h4>
   <div class="secim"><button id="ySohbet"></button><button id="yTemizle">🧹 Son mesajları sil</button></div>
   <h4>STAT</h4>
-  <div class="secim"><button id="yIsik"></button><button id="yArma"></button></div>
+  <div class="secim"><button id="yIsik"></button><button id="yArma"></button></div><div class="secim" style="margin-top:6px"><button id="yFisek"></button></div>
   <div id="yIsikNot" class="u-bilgi" aria-live="polite"></div>
   <div class="secim" style="margin-top:6px"><button id="yIsci"></button><button id="ySulama"></button></div>
   <h4>TEZAHÜRAT / MÜZİK (herkeste aynı anda çalar)</h4><div class="secim" id="ySes"></div>
@@ -326,7 +326,7 @@ const koltuk = new Map();   // n → {u,a}
 const uidN = new Map();     // uid → n
 const cevrimici = new Set();// uid
 let ben = null, benN = null, benAd = null, yonetici = false;
-const AYAR = {ortam: 'gunduz', duyuru: '', sohbetKapali: false, isci: true, sulama: true, isik: false, arma: false, ses: 0, parca: 'efkar'}; // yönetici ayarları (ayar/…)
+const AYAR = {ortam: 'gunduz', duyuru: '', sohbetKapali: false, isci: true, sulama: true, isik: false, arma: false, fisek: false, ses: 0, parca: 'efkar'}; // yönetici ayarları (ayar/…)
 const figSira = [];         // figür sırası → n
 const nFig = new Map();     // n → figür sırası
 const SIFIR = new THREE.Vector3(0, 0, 0), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e3 = new THREE.Euler(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), renk = new THREE.Color(), renk2 = new THREE.Color();
@@ -672,7 +672,7 @@ onValue(ref(db, 'ayar'), s => {
   YUKLENEN = Object.entries(v.parcalar || {}).filter(([, p]) => p && p.dosya && p.sure > 1).sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
   PARCA = Object.assign({}, SABIT_PARCA); for (const [k, p] of YUKLENEN) PARCA[k] = {ad: p.ad, dosya: p.dosya, sure: p.sure, yuklenen: true};
   AYAR.ortam = v.ortam || 'gunduz'; AYAR.duyuru = v.duyuru || ''; AYAR.sohbetKapali = v.sohbetKapali === true; AYAR.isci = v.isci !== false; AYAR.sulama = v.sulama !== false; AYAR.isik = v.efekt?.isik === true; AYAR.ses = typeof v.efekt?.ses === 'number' ? v.efekt.ses : 0; AYAR.parca = PARCA[v.efekt?.sesParca] ? v.efekt.sesParca : 'efkar';
-  AYAR.arma = v.efekt?.arma === true;
+  AYAR.arma = v.efekt?.arma === true; AYAR.fisek = v.efekt?.fisek === true; window.__EFEKT?.('fisek', AYAR.fisek);
   window.__ORTAM?.(AYAR.ortam); window.__EFEKT?.('isci', AYAR.isci); window.__EFEKT?.('sulama', AYAR.sulama);
   window.__ISIK_SOVLARI(AYAR.isik, AYAR.arma);
   sesUygula();
@@ -698,6 +698,7 @@ function yonetimCiz() {
   { const su = AYAR.ses ? sesKonum().k : null;
     $('ySes').innerHTML = Object.entries(PARCA).map(([k, p]) => `<button data-p="${k}" class="${su === k ? 'sec' : ''}">${su === k ? '▶ ' : '🎵 '}${p.ad}</button>`).join('') +
       (AYAR.ses ? '<button data-p="dur">⏹ Durdur</button>' : '') + `<div class="u-bilgi" style="padding:6px 0 0;width:100%">${AYAR.ses ? 'Sırayla çalıyor, sondan sonra başa döner. Bir parçaya basınca oradan başlar.' : 'Bir parçaya bas: oradan başlayıp sırayla hepsi çalar.'}</div>`; }
+  $('yFisek').textContent = AYAR.fisek ? '🎇 Havai fişek atılıyor → durdur' : '🎇 Havai fişek başlat'; $('yFisek').classList.toggle('sec', AYAR.fisek);
   $('yIsci').textContent = '🦺 Görevliler: ' + (AYAR.isci ? 'açık' : 'kapalı'); $('yIsci').classList.toggle('sec', AYAR.isci);
   $('ySulama').textContent = '💦 Çim sulama: ' + (AYAR.sulama ? 'açık' : 'kapalı'); $('ySulama').classList.toggle('sec', AYAR.sulama);
   $('yBesteler').innerHTML = YUKLENEN.length ? YUKLENEN.map(([k, p]) => `<div class="oge" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span>🎵 ${kacis(p.ad)} <small style="opacity:.55">${Math.floor(Math.round(p.sure) / 60)}:${String(Math.round(p.sure) % 60).padStart(2, '0')}</small></span><button data-bsil="${k}" style="padding:5px 8px!important;font-size:11.5px!important">🗑 Sil</button></div>`).join('') : '<div class="bos">Henüz yüklenen beste yok.</div>';
@@ -754,6 +755,7 @@ $('yBesteYukle').onclick = async () => {
 $('yBesteler').onclick = async e => { const k = e.target.closest('button')?.dataset.bsil; if (!k || !PARCA[k]) return;
   if (!confirm(`"${PARCA[k].ad}" silinsin mi?`)) return;
   try { await remove(ref(db, 'ayar/parcalar/' + k)); await besteIstek('sil', k).catch(() => {}); toast('Beste silindi.'); } catch (er) { toast('Silinemedi.'); } };
+$('yFisek').onclick = () => ayarYaz('efekt/fisek', !AYAR.fisek, AYAR.fisek ? 'Havai fişek durdu.' : 'Havai fişek başladı (herkeste).');
 $('yIsci').onclick = () => ayarYaz('isci', !AYAR.isci);
 $('ySulama').onclick = () => ayarYaz('sulama', !AYAR.sulama);
 $('yTemizle').onclick = async () => { const n = mesajlar.size; if (!n) { toast('Silinecek mesaj yok.'); return; } if (!confirm(`Sohbetteki son ${n} mesaj herkes için silinsin mi?`)) return;

@@ -919,19 +919,34 @@ const GECE=(()=>{
   const spotlar=[]; // gece ilk açılınca kurulur (gündüz telefonda fazladan ışık hesabı olmasın)
   const spotKur=()=>{ if(spotlar.length) return; for(const [x,z,I] of [[0,0,2.2],[-60,0,0.7],[60,0,0.7]]){ const s=new THREE.SpotLight(0xf4f6ff,0,0,Math.atan(150/260),0.35,0); s.position.set(x,260,z); s.target.position.set(x*0.6,0,z); s.userData.I=I; SG.add(s); SG.add(s.target); spotlar.push(s); } };
   const gunduzEnv=scene.environment;
-  const binalar=()=>{ const l=new Set(); scene.traverse(o=>{ if(o.isMesh&&o.material&&o.material.isMeshStandardMaterial&&o.material.vertexColors&&o.parent===scene) l.add(o.material); }); return l; }; // OSM binaları (sonradan yüklenir)
-  let acik=false;
-  function ayarla(g){ acik=g; document.documentElement.classList.toggle('gece',g);
-    scene.background=g?geceArka:gunduzArka; scene.fog.color.copy(g?new THREE.Color(0x0a1022):gunduzSis); yildiz.visible=g;
-    if(hemi){ hemi.intensity=g?0.12:0.55; hemi.color.set(g?0x8da3d8:0xdfeaff); hemi.groundColor.set(g?0x1a1c22:0x6f6a5c); }
-    gunes.intensity=g?0.12:3.2; gunes.color.set(g?0x9fb4ff:0xfff1dc);
-    if(g) spotKur(); for(const s of spotlar){ s.intensity=g?s.userData.I:0; s.visible=g; }
-    scene.environment=g?null:gunduzEnv; // gece gök yansıması yok (sonradan yüklenen şehir dahil her şeye uygulanır)
-    for(const m of binalar()){ m.emissive.set(g?0x5a4426:0x000000); m.emissiveIntensity=g?0.45:1; }
-    window.__PANKART_MOD?.(g); window.__PANO?.gece(g);
-    renderer.toneMappingExposure=g?0.5:0.5;
+  let binaSet=null; const binalar=()=>binaSet||(binaSet=(()=>{ const l=new Set(); scene.traverse(o=>{ if(o.isMesh&&o.material&&o.material.isMeshStandardMaterial&&o.material.vertexColors&&o.parent===scene) l.add(o.material); }); return l; })()); // OSM binaları (sonradan yüklenir; şehir gelince yenilenir)
+  // v0.24: yumuşak gün batımı — k: 0 gündüz … 0,5 alacakaranlık (turuncu ufuk) … 1 gece. Gök, güneş, sis, projektör, şehir ışıkları k ile karışır.
+  const gokC=document.createElement('canvas'); gokC.width=4; gokC.height=256; const gokG=gokC.getContext('2d'); const gokT=new THREE.CanvasTexture(gokC); gokT.colorSpace=THREE.SRGBColorSpace;
+  const GOK={gun:['#2f6fbf','#6fa3dc','#a9c8e8','#c9dbea'], aksam:['#2b2f5e','#7a5a8a','#e0855a','#f6b26b'], gece:['#03060f','#0a1430','#1b2747','#2a3352']}, DUR=[0,0.55,0.85,1];
+  const c1=new THREE.Color(), c2=new THREE.Color(), kar=(a,b,c,k)=>k<0.5?c1.set(a).lerp(c2.set(b),k*2):c1.set(b).lerp(c2.set(c),(k-0.5)*2);
+  const ss=(a,b,x)=>THREE.MathUtils.smoothstep(x,a,b);
+  let k=0, hedefK=0, sonCiz=-1, acik=false, spotK=0, hemiI=0.55;
+  function uygula(){
+    if(Math.abs(k-sonCiz)>0.004){ sonCiz=k; const gr=gokG.createLinearGradient(0,0,0,256); DUR.forEach((d,i)=>gr.addColorStop(d,'#'+kar(GOK.gun[i],GOK.aksam[i],GOK.gece[i],k).getHexString())); gokG.fillStyle=gr; gokG.fillRect(0,0,4,256); gokT.needsUpdate=true; }
+    scene.background=k<0.001?gunduzArka:gokT;
+    const ak=Math.max(0,1-Math.abs(k-0.5)*2.2); // alacakaranlık ağırlığı
+    scene.fog.color.copy(kar('#'+gunduzSis.getHexString(),'#c98f78','#0a1022',k));
+    hemiI=THREE.MathUtils.lerp(0.55,0.12,ss(0.2,0.9,k))+0.12*ak;
+    if(hemi){ hemi.intensity=hemiI; hemi.color.copy(kar('#dfeaff','#ffb48a','#8da3d8',k)); hemi.groundColor.copy(kar('#6f6a5c','#4a3a34','#1a1c22',k)); }
+    const alt=Math.min(1,k/0.35); // 0–0,35: altın saat (güneş turuncuya döner), 0,35–0,75: mavi saat, sonra gece
+    gunes.intensity=k<0.35?THREE.MathUtils.lerp(3.2,1.9,alt):THREE.MathUtils.lerp(1.9,0.12,ss(0.35,0.75,k));
+    if(k<0.35) gunes.color.set('#fff1dc').lerp(c2.set('#ff8f45'),alt); else gunes.color.set('#ff8f45').lerp(c2.set('#9fb4ff'),ss(0.35,0.75,k));
+    spotK=ss(0.35,0.8,k); if(spotK>0) spotKur(); for(const s of spotlar){ s.intensity=s.userData.I*spotK; s.visible=spotK>0.001; }
+    scene.environment=k>0.55?null:gunduzEnv;
+    for(const m of binalar()){ const e=ss(0.4,0.95,k); m.emissive.set(e>0?0x5a4426:0x000000); m.emissiveIntensity=e>0?0.45*e:1; }
+    yildiz.visible=k>0.55; yildiz.material.opacity=0.85*ss(0.55,1,k);
+    const g=k>0.5; if(g!==acik){ acik=g; document.documentElement.classList.toggle('gece',g); window.__PANKART_MOD?.(g); window.__PANO?.gece(g); }
+    renderer.toneMappingExposure=0.5-0.1*ss(0.3,0.6,k)*(1-ss(0.7,1,k)); // alacakaranlıkta her şey biraz kararır (şehir ve stat dahil)
   }
-  return {ayarla, spotlar, hemi, get acik(){return acik;}};
+  function ayarla(g,hemen){ hedefK=typeof g==='number'?THREE.MathUtils.clamp(g,0,1):(g?1:0); if(hemen){ k=hedefK; uygula(); } }
+  function adim(t){ const dt=Math.min(0.1,Math.max(0,(t-(adim.s||t))/1000)); adim.s=t; if(Math.abs(hedefK-k)<0.0005) return; // geçiş ~8 sn
+    k+=Math.sign(hedefK-k)*Math.min(Math.abs(hedefK-k),dt/8); uygula(); }
+  return {ayarla, adim, yenile(){ binaSet=null; sonCiz=-1; uygula(); }, spotlar, hemi, get acik(){return acik;}, get k(){return k;}, get spotK(){return spotK;}, get hemiI(){return hemiI;}};
 })();
 /* ============ Işık şovu: çatı hüzmeleri, saha lekeleri ve ışıkla çizilen arma ============ */
 const armaOnizleme=url.get('isik')==='arma';
@@ -980,7 +995,7 @@ const ISIK=(()=>{ const SG=window.__statGrubu, N=16, PH=10; // her desen 10 sn
     guc=THREE.MathUtils.clamp(guc+(hedef?dt:-dt)/1.2,0,1);
     catiIsigi.saat.value=ts;
     catiIsigi.guc.value=mod==='arma' ? guc*(0.38+0.62*THREE.MathUtils.smoothstep(ts,DOLGU_BASLA,DOLGU_BASLA+DOLGU_SURE)) : 0;
-    if(GECE.acik){ for(const s of GECE.spotlar) s.intensity=s.userData.I*(1-0.92*guc); if(GECE.hemi) GECE.hemi.intensity=0.12*(1-0.6*guc); } // şovda projektörler kısılır
+    if(guc>0.001){ for(const s of GECE.spotlar) s.intensity=s.userData.I*GECE.spotK*(1-0.92*guc); if(GECE.hemi) GECE.hemi.intensity=GECE.hemiI*(1-0.6*guc); } // şovda projektörler kısılır
     const gor=guc>0.001, arma=mod==='arma';
     lek.visible=gor && !arma;
     yazi.guncelle(ts,arma ? guc : 0);
@@ -1020,11 +1035,14 @@ function gunesYuk(ms){ // İstanbul'da güneşin ufuktan yüksekliği (derece)
   const ha=((280.46061837+360.98564736629*n)%360+29.0)*R-ra, la=41.04*R;
   return Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(ha))/R; }
 const ORTAM={mod:'gunduz', z:null};
-function ortamUygula(){ let g=ORTAM.mod==='gece'||(ORTAM.mod==='otomatik'&&gunesYuk(Date.now())<-4)||ISIK.acik; // ışık şovu sırasında gece görünümü
-  if(url.has('gece')) g=url.get('gece')==='1'; // test: adresle zorla
-  if(g!==GECE.acik) GECE.ayarla(g); }
+let ortamIlk=true;
+function ortamUygula(){ // hedef karanlık: gündüz 0, gece 1; otomatik: güneş +4°'den −6°'ye inerken yavaşça kararır (gerçek gün batımı ~40 dk)
+  let k=ORTAM.mod==='gece'?1:ORTAM.mod==='otomatik'?THREE.MathUtils.smoothstep(-gunesYuk(Date.now()),-4,6):0;
+  if(ISIK.acik) k=1; // ışık şovu sırasında gece görünümü
+  if(url.has('gece')) k=url.get('gece')==='1'?1:+url.get('gece')||0; // test: ?gece=1 / ?gece=0.5
+  GECE.ayarla(k,ortamIlk||document.body.classList.contains('kapi')); ortamIlk=false; } // açılış ekranı arkasında hemen, statta yavaşça (~8 sn)
 window.__ORTAM=mod=>{ ORTAM.mod=(mod==='gece'||mod==='otomatik')?mod:'gunduz'; try{ localStorage.setItem('oa_ortam',ORTAM.mod); }catch(_){}
-  clearInterval(ORTAM.z); if(ORTAM.mod==='otomatik') ORTAM.z=setInterval(ortamUygula,60000); ortamUygula(); };
+  clearInterval(ORTAM.z); if(ORTAM.mod==='otomatik') ORTAM.z=setInterval(ortamUygula,20000); ortamUygula(); };
 const EFEKT={isci:true, sulama:true};
 window.__ISIK_SOVLARI=(klasik,arma)=>{
   if(url.has('isik')){ klasik=!armaOnizleme && url.get('isik')!=='0'; arma=armaOnizleme; }
@@ -1032,14 +1050,39 @@ window.__ISIK_SOVLARI=(klasik,arma)=>{
   ISIK.ayarla(klasik,arma);
   if(onceAcik!==ISIK.acik) ortamUygula();
 };
-window.__EFEKT=(ad,a)=>{ if(ad==='isik'){ window.__ISIK_SOVLARI(!!a,false); return; } EFEKT[ad]=a!==false; };
+/* ============ v0.24: havai fişek — çatının çevresinden roketler yükselir, tepede patlar (beyaz, kırmızı, altın); yönetici açar/kapatır ============ */
+const FISEK=(()=>{ const SG=window.__statGrubu, MAX=4200, pos=new Float32Array(MAX*3), col=new Float32Array(MAX*3), hiz=new Float32Array(MAX*3), ana=new Float32Array(MAX*3), omur=new Float32Array(MAX), yas=new Float32Array(MAX).fill(9);
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3)); geo.setAttribute('color',new THREE.BufferAttribute(col,3));
+  const tex=(()=>{const c=document.createElement('canvas'); c.width=c.height=64; const x=c.getContext('2d'), g=x.createRadialGradient(32,32,0,32,32,32); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(0.25,'rgba(255,255,255,0.8)'); g.addColorStop(1,'rgba(255,255,255,0)'); x.fillStyle=g; x.fillRect(0,0,64,64); return new THREE.CanvasTexture(c);})();
+  const pts=new THREE.Points(geo,new THREE.PointsMaterial({size:4.2,map:tex,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
+  pts.frustumCulled=false; pts.visible=false; SG.add(pts);
+  const RENK=[[1,1,1],[1,0.08,0.15],[1,0.78,0.3],[1,0.08,0.15],[0.85,0.9,1]];
+  let acik=false, sonT=0, sonraki=0, roket=[], bos=0, aktif=0;
+  const yeni=()=>{ for(let n=0;n<MAX;n++){ const i=(bos+n)%MAX; if(yas[i]>=omur[i]){ bos=(i+1)%MAX; return i; } } return -1; };
+  const parca=(x,y,z,vx,vy,vz,r,g,b,o)=>{ const i=yeni(); if(i<0) return; pos[i*3]=x;pos[i*3+1]=y;pos[i*3+2]=z; hiz[i*3]=vx;hiz[i*3+1]=vy;hiz[i*3+2]=vz; ana[i*3]=r;ana[i*3+1]=g;ana[i*3+2]=b; omur[i]=o; yas[i]=0; };
+  function firlat(){ const t=Math.random()*Math.PI*2, [x,y,z]=catiNokta(t,0.1+Math.random()*0.5), hedefY=95+Math.random()*55;
+    roket.push({x,y:y+1,z,vx:-x*0.012+(Math.random()-0.5)*3,vz:-z*0.012+(Math.random()-0.5)*3,vy:Math.sqrt(2*12*(hedefY-y)),renk:RENK[Math.floor(Math.random()*RENK.length)],cift:Math.random()<0.35}); }
+  function patla(R){ const n=150+Math.floor(Math.random()*90), h=18+Math.random()*10, [r,g,b]=R.renk;
+    for(let j=0;j<n;j++){ const u=Math.random()*2-1, a=Math.random()*Math.PI*2, s=Math.sqrt(1-u*u), v=h*(0.85+Math.random()*0.3);
+      const k=R.cift&&j%2?RENK[0]:[r,g,b]; parca(R.x,R.y,R.z,s*Math.cos(a)*v,u*v,s*Math.sin(a)*v,k[0],k[1],k[2],1.6+Math.random()*1.0); } }
+  function adim(t){ const ts=t/1000, dt=Math.min(0.05,Math.max(0,ts-sonT)); sonT=ts; if(!acik&&!roket.length&&!aktif){ pts.visible=false; return; } pts.visible=true;
+    if(acik&&ts>sonraki){ firlat(); if(Math.random()<0.4) firlat(); sonraki=ts+0.45+Math.random()*0.9; }
+    roket=roket.filter(R=>{ R.vy-=12*dt; R.x+=R.vx*dt; R.y+=R.vy*dt; R.z+=R.vz*dt; parca(R.x,R.y,R.z,(Math.random()-0.5)*1.5,-2,(Math.random()-0.5)*1.5,1,0.75,0.4,0.5); if(R.vy<=2){ patla(R); return false; } return true; });
+    aktif=0; for(let i=0;i<MAX;i++){ if(yas[i]>=omur[i]){ pos[i*3+1]=-9999; continue; } aktif++; yas[i]+=dt; const f=Math.max(0,1-yas[i]/omur[i]), sur=Math.exp(-1.6*dt);
+      hiz[i*3]*=sur; hiz[i*3+1]=hiz[i*3+1]*sur-6*dt; hiz[i*3+2]*=sur; pos[i*3]+=hiz[i*3]*dt; pos[i*3+1]+=hiz[i*3+1]*dt; pos[i*3+2]+=hiz[i*3+2]*dt;
+      const p=Math.pow(f,1.4)*(f<0.45&&Math.random()<0.15?0.25:1); col[i*3]=ana[i*3]*p; col[i*3+1]=ana[i*3+1]*p; col[i*3+2]=ana[i*3+2]*p; } // sönerken pırıltı
+    geo.attributes.position.needsUpdate=true; geo.attributes.color.needsUpdate=true; }
+  return {adim, ac:a=>{ acik=!!a; if(acik) sonraki=0; }, get acik(){return acik;}}; })();
+window.__FISEK=FISEK;
+window.__EFEKT=(ad,a)=>{ if(ad==='fisek'){ FISEK.ac(url.has('fisek')?true:!!a); return; } if(ad==='isik'){ window.__ISIK_SOVLARI(!!a,false); return; } EFEKT[ad]=a!==false; };
+if(url.has('fisek')) setTimeout(()=>FISEK.ac(true),500); // test
 if(url.has('isik')) setTimeout(()=>{
   if(armaOnizleme) window.__KAMERA_SET([0,164,22],[0,-ZEMIN_ALT,5]);
   window.__ISIK_SOVLARI(false,false);
 },500);
 window.__GUNES=gunesYuk;
-window.__KARE_IC=[t=>window.__PANO.adim(t), t=>ISIK.adim(t), t=>{ ISCI.gor(EFEKT.isci); if(EFEKT.isci) ISCI.adim(t); }, t=>{ SULAMA.gor(EFEKT.sulama); if(EFEKT.sulama) SULAMA.adim(t,!ISIK.armaGorunur); }];
-window.__GECE_YENI=()=>{ if(GECE.acik) GECE.ayarla(true); }; // şehir geç yüklenirse gece ayarını ona da uygula
+window.__KARE_IC=[t=>GECE.adim(t), t=>FISEK.adim(t), t=>window.__PANO.adim(t), t=>ISIK.adim(t), t=>{ ISCI.gor(EFEKT.isci); if(EFEKT.isci) ISCI.adim(t); }, t=>{ SULAMA.gor(EFEKT.sulama); if(EFEKT.sulama) SULAMA.adim(t,!ISIK.armaGorunur); }];
+window.__GECE_YENI=()=>GECE.yenile(); // şehir geç yüklenirse gece ayarını ona da uygula
 
 /* ============ bilgi + kameralar ============ */
 const say={1:0,2:0},trSay={},blokSay={};for(const k of koltuklar){say[k.kat]++;const a=dilim(k.t).ad;trSay[a]=(trSay[a]||0)+1;blokSay[k.blok]=(blokSay[k.blok]||0)+1;}
@@ -1150,7 +1193,7 @@ function dongu(t){ tusHareket(t);
   if(ctl.target.y<ZEMIN_Y) ctl.target.y=ZEMIN_Y; if(cam.position.y<ZEMIN_Y+1.2) cam.position.y=ZEMIN_Y+1.2;
   if(!ucusVeri&&!fp){ if(yasakMi(cam.position)){ if(sonGecerli){ cam.position.copy(sonGecerli); ctl.update(); } } else (sonGecerli||(sonGecerli=new THREE.Vector3())).copy(cam.position); }
   { const n=THREE.MathUtils.clamp(cam.position.distanceTo(ctl.target)*0.012,0.1,4); if(Math.abs(n-cam.near)>0.02){ cam.near=n; cam.updateProjectionMatrix(); } } // uzaktan bakınca derinlik hassasiyeti: üst üste yüzeyler titremesin
-  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.23 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
+  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.24 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
 requestAnimationFrame(dongu);
 function koltugaUc(i){const k=koltuklar[i],p=ic(k.t),d=sira(k.kat,k.r).d; const g=window.__statGrubu.position.y;
   const yon=new THREE.Vector3(-p.nx,0,-p.nz); const goz=new THREE.Vector3(k.x,k.y+g+1.25,k.z);
@@ -1165,6 +1208,6 @@ window.__STAT={locaGir,THREE,scene,statGrubu:window.__statGrubu,cam,ctl,KM,koltu
 { let m='gunduz'; try{ m=localStorage.getItem('oa_ortam')||m; }catch(_){} window.__ORTAM(m); }
 window.__HAZIR=true; { const b=document.getElementById('acBar'); if(b) b.style.width='55%'; }
 </script>
-<script type="module" src="uyelik.js?v=11"></script>
+<script type="module" src="uyelik.js?v=12"></script>
 </body>
 </html>
