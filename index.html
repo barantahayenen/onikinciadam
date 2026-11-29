@@ -279,9 +279,9 @@ function basamak(kat,renk){
 scene.add(basamak(1,AYAR.renk.altMerdiven)); scene.add(basamak(2,AYAR.renk.ustMerdiven));
 
 /* ============ halka şerit (isteğe bağlı doku, yay uzunluğuna göre uv) ============ */
-function serit(d,y0,y1,mat,ac0=0,ac1=360,tekrar=8){const M=540,pos=[],uv=[],idx=[];let L=0,onc=null;
+function serit(d,y0,y1,mat,ac0=0,ac1=360,tekrar=8,v0=0,v1=1){const M=540,pos=[],uv=[],idx=[];let L=0,onc=null;
   for(let i=0;i<=M;i++){const a=ac0+(ac1-ac0)*i/M,[x,z]=nokta(a*R,d); if(onc)L+=Math.hypot(x-onc[0],z-onc[1]); onc=[x,z];
-    pos.push(x,y0,z,x,y1,z); uv.push(L/tekrar,0,L/tekrar,1);}
+    pos.push(x,y0,z,x,y1,z); uv.push(L/tekrar,v0,L/tekrar,v1);}
   for(let i=0;i<M;i++){const a=i*2;idx.push(a,a+2,a+1,a+2,a+3,a+1);}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
   return new THREE.Mesh(g,mat);}
@@ -304,7 +304,41 @@ const bantDoku=dokuYap(512,512,(g,w,h)=>{
 });
 const bantIsik=dokuYap(512,512,(g,w,h)=>{g.fillStyle='#000';g.fillRect(0,0,w,h); const src=bantDoku.image; for(const [y0,hh] of LED_SATIR) g.drawImage(src,0,y0,w,hh,0,y0,w,hh);});
 const bantMat=new THREE.MeshStandardMaterial({map:bantDoku,emissiveMap:bantIsik,emissive:0xffffff,emissiveIntensity:0.25,side:THREE.DoubleSide});
-scene.add(serit(UST_D0-0.3,BANT_Y0,BANT_Y0+BANT_H,bantMat,0,360,9));
+/* ============ v0.23: LOCA (deneme) — Numaralı (Batı) ortasında alt loca katında camlı oda: 2 sıra deri koltuk, ekran, ışıklı tavan ============ */
+const LOCA=(()=>{ const T=270*R, W=9, D=4.4, H=BT.loca, d0=UST_D0-0.3, y0=BANT_Y0+BT.doseme+BT.led;
+  let da=0.001; { const uz=a=>{const [x1,z1]=nokta(T-a,d0),[x2,z2]=nokta(T+a,d0); return Math.hypot(x2-x1,z2-z1);}; while(uz(da)<W&&da<0.5) da+=0.0005; }
+  const a0=(T-da)/R, a1=(T+da)/R;
+  const p=ic(T), [cx,cz]=nokta(T,d0), n=new THREE.Vector3(p.nx,0,p.nz), tg=new THREE.Vector3(p.nz,0,-p.nx); // n: dışarı (odanın derinliği), tg: oda boyu
+  const g=new THREE.Group(); g.position.set(cx,y0,cz); g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(tg,new THREE.Vector3(0,1,0),n)); // yerel: x boy, y yukarı, z derinlik (dışarı)
+  const M=(c,e=0,ek={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.7,emissive:c,emissiveIntensity:e},ek));
+  const kut=(w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); o.position.set(x,y,z); g.add(o); return o;};
+  kut(W,0.12,D,M(0x4a3426,0.25),0,-0.06,D/2);                  // ahşap zemin
+  kut(W,0.35,D*0.5,M(0x3e2c20,0.25),0,0.175,D*0.75);           // arka sıra basamağı
+  kut(W,0.1,D,M(0x161618,0.2),0,H-0.05,D/2);                   // tavan
+  for(const x of [-W/3,0,W/3]) kut(W/3-0.6,0.03,0.25,M(0xfff4dc,2.2),x,H-0.11,D*0.55); // ışık şeritleri
+  kut(W,H,0.12,M(0x23262c,0.3),0,H/2,D);                       // arka duvar
+  for(const sx of [-1,1]) kut(0.12,H,D,M(0x2a2d33,0.3),sx*W/2,H/2,D/2); // yan duvarlar
+  const cam=new THREE.Mesh(new THREE.PlaneGeometry(W,H-0.25),new THREE.MeshStandardMaterial({color:0x9fc8dc,transparent:true,opacity:0.16,roughness:0.05,metalness:0.6,side:THREE.DoubleSide,depthWrite:false}));
+  cam.position.set(0,H/2-0.02,0.02); g.add(cam);              // ön cam (sahaya bakan)
+  const cer=M(0x0e0e10,0.1); kut(W,0.12,0.1,cer,0,0.06,0); kut(W,0.1,0.1,cer,0,H-0.1,0); for(let i=0;i<=6;i++) kut(0.07,H,0.08,cer,-W/2+i*W/6,H/2,0); // çerçeve
+  kut(W,0.95,0.06,new THREE.MeshStandardMaterial({color:0xbfd8e6,transparent:true,opacity:0.22,depthWrite:false}),0,0.48,0.25); // önde cam korkuluk
+  const deri=M(0x121214,0.12,{roughness:0.45}), dikis=M(0xc8102e,0.5);
+  const koltukKoy=(x,y,z)=>{ kut(0.62,0.12,0.6,deri,x,y+0.46,z); kut(0.62,0.62,0.12,deri,x,y+0.82,z+0.28); kut(0.1,0.3,0.55,deri,x-0.33,y+0.6,z); kut(0.1,0.3,0.55,deri,x+0.33,y+0.6,z); kut(0.5,0.03,0.02,dikis,x,y+0.98,z+0.215); kut(0.12,0.4,0.12,M(0x2b2b2e),x,y+0.2,z); };
+  const SIRA=[[1.4,0],[3.0,0.35]], KOL=[-3.2,-1.6,0,1.6,3.2]; for(const [z,y] of SIRA) for(const x of KOL) koltukKoy(x,y,z);
+  kut(0.9,0.06,0.5,M(0x5a3d2a,0.2),0,0.75,2.15);                // sehpa
+  const ekC=document.createElement('canvas'); ekC.width=512; ekC.height=256; { const x=ekC.getContext('2d'); x.fillStyle='#0b0b0d'; x.fillRect(0,0,512,256); x.fillStyle='#fff'; x.font='900 64px system-ui'; x.textAlign='center'; x.fillText('12. ADAM',256,120); x.fillStyle='#e30a17'; x.font='800 34px system-ui'; x.fillText('LOCA',256,180); }
+  const ekT=new THREE.CanvasTexture(ekC); ekT.colorSpace=THREE.SRGBColorSpace;
+  const ekran=new THREE.Mesh(new THREE.PlaneGeometry(2.2,1.1),new THREE.MeshBasicMaterial({map:ekT})); ekran.position.set(0,1.9,D-0.07); ekran.rotation.y=Math.PI; g.add(ekran);
+  scene.add(g);
+  // bant: oda hizasında boşluk; boşluğun altı/üstü düz parça
+  scene.add(serit(d0,BANT_Y0,BANT_Y0+BANT_H,bantMat,0,a0,9)); scene.add(serit(d0,BANT_Y0,BANT_Y0+BANT_H,bantMat,a1,360,9));
+  const v=y=>(y-BANT_Y0)/BANT_H; // boşluğun altı/üstü: aynı bant dokusunun o yüksekliğe denk gelen kısmı
+  scene.add(serit(d0,BANT_Y0,y0,bantMat,a0,a1,9,0,v(y0))); scene.add(serit(d0,y0+H,BANT_Y0+BANT_H,bantMat,a0,a1,9,v(y0+H),1));
+  const ters=new THREE.Matrix4().makeBasis(tg,new THREE.Vector3(0,1,0),n).transpose();
+  return { yerel(pw){ const v=new THREE.Vector3(pw.x-cx,pw.y+ZEMIN_ALT-y0,pw.z-cz).applyMatrix4(ters); return v; }, // dünya → oda (x boy, y, z derinlik)
+    icinde(pw){ const v=this.yerel(pw); return Math.abs(v.x)<W/2-0.15&&v.y>0.1&&v.y<H-0.15&&v.z>0.05&&v.z<D-0.15; },
+    goz(){ const v=new THREE.Vector3(0.8,0.35+1.25,3.0).applyMatrix4(new THREE.Matrix4().makeBasis(tg,new THREE.Vector3(0,1,0),n)); return new THREE.Vector3(cx+v.x,y0-ZEMIN_ALT+v.y,cz+v.z); },
+    ileri:n.clone().negate() }; })();
 scene.add(serit(UST_D0-0.32,UST_Y0-0.6,UST_Y0+0.8,new THREE.MeshStandardMaterial({color:0x111112,side:THREE.DoubleSide}))); // üst kat ön korkuluk
 // tribün pankartı (Kapalı · tam karşı alt kat ön duvar ortası, taraftarların önü; görsele birebir sadık gündüz/gece doku)
 {
@@ -1023,6 +1057,7 @@ const alt=document.getElementById('alt');
 {const b=document.createElement('button'); b.className='kamAc'; b.textContent='🎥 Kameralar'; b.onclick=()=>{const a=alt.classList.toggle('ac'); b.textContent=a?'✕ Kapat':'🎥 Kameralar'; if(a) alt.scrollLeft=0;}; alt.appendChild(b);}
 const kamSec=()=>{alt.classList.remove('ac'); alt.querySelector('.kamAc').textContent='🎥 Kameralar';};
 for(const [k,[p,t]] of Object.entries(NOKTA)){const b=document.createElement('button');b.textContent=k;b.onclick=()=>{kusBtn.style.display='none'; kamSec(); ucusGit(new THREE.Vector3(...t),new THREE.Vector3(...p),1800,(p[1]>100?40:0));};alt.appendChild(b);}
+{const b=document.createElement('button'); b.textContent='🥂 Loca'; b.onclick=()=>{kusBtn.style.display='none'; kamSec(); locaGir();}; alt.insertBefore(b,alt.children[1]||null);}
 // üyeye özel kamera düğmeleri (uyelik.js ekler): Kameralar düğmesinin hemen sağına
 function kameraEkle(id,ad,fn){ let b=document.getElementById(id); if(!b){ b=document.createElement('button'); b.id=id; alt.insertBefore(b,alt.children[1]||null); } b.textContent=ad; b.onclick=()=>{kamSec(); fn();}; return b; }
 function kameraSil(id){ document.getElementById(id)?.remove(); }
@@ -1035,7 +1070,7 @@ function ucusSinir(tt,tc){ tt=tt.clone(); tc=tc.clone(); if(tt.y<ZEMIN_Y) tt.y=Z
   return [tt, tt.clone().add(o.setFromSpherical(sf))]; }
 // stat içi yasak bölge: koltuk yüzeyinin altı, tribün arkası, çatının içi (siyah görünen yerler)
 let sonGecerli=null; window.__YASAK=p=>yasakMi(p);
-function yasakMi(pw){ const u=pw.x/A, v=pw.z/B, nn=AYAR.n/2, t=Math.atan2(sgn(v)*Math.pow(Math.abs(v),nn),sgn(u)*Math.pow(Math.abs(u),nn)), q=ic(t);
+function yasakMi(pw){ if(LOCA.icinde(pw)) return false; const u=pw.x/A, v=pw.z/B, nn=AYAR.n/2, t=Math.atan2(sgn(v)*Math.pow(Math.abs(v),nn),sgn(u)*Math.pow(Math.abs(u),nn)), q=ic(t);
   const d=(pw.x-q.x)*q.nx+(pw.z-q.z)*q.nz; if(d<0.3) return false; // saha
   const y=pw.y+ZEMIN_ALT, dDis=dOut(t), catiUst=catiH(t)+1.2; if(d>dDis+1.5||y>catiUst) return false; // dışarıda ya da çatının üstünde
   const dIc=icD(t), catiAlt=d>dIc?catiIcH(t)+(catiH(t)-catiIcH(t))*Math.min(1,(d-dIc)/Math.max(1,dDis-dIc))-0.8:1e9; if(y>catiAlt) return true; // çatının içi
@@ -1055,7 +1090,9 @@ let fp=null; const ORB={minD:ctl.minDistance,maxD:ctl.maxDistance,maxP:ctl.maxPo
 function fpBitir(){ if(!fp) return; const f=fp; fp=null; ctl.minDistance=ORB.minD; ctl.maxDistance=ORB.maxD; ctl.maxPolarAngle=ORB.maxP; ctl.minPolarAngle=ORB.minP; ctl.rotateSpeed=ORB.rs; ctl.enableZoom=true; ctl.enablePan=true;
   // gözden biraz geri çekil ki normal kamera düzgün başlasın
   const yon=ctl.target.clone().sub(cam.position).normalize(); ctl.target.copy(cam.position).addScaledVector(yon,12); ctl.update(); if(f.cikis) f.cikis(); }
-function gozumden(i,cikis){ const k=koltuklar[i],p=ic(k.t),g=window.__statGrubu.position.y, goz=new THREE.Vector3(k.x,k.y+g+1.28,k.z), ileri=new THREE.Vector3(-p.nx,-0.12,-p.nz).normalize();
+function gozumden(i,cikis){ const k=koltuklar[i],p=ic(k.t),g=window.__statGrubu.position.y, goz=new THREE.Vector3(k.x,k.y+g+1.28,k.z), ileri=new THREE.Vector3(-p.nx,-0.12,-p.nz).normalize(); gozNokta(goz,ileri,cikis); }
+function locaGir(){ const goz=LOCA.goz(), ileri=LOCA.ileri.clone().setY(-0.18).normalize(); gozNokta(goz,ileri,null); }
+function gozNokta(goz,ileri,cikis){
   if(fp) fpBitir(); kusBtn.style.display='block';
   ucusGit(goz.clone().addScaledVector(ileri,0.15),goz,1600,6,()=>{ fp={cikis}; ctl.minDistance=ctl.maxDistance=0.15; ctl.minPolarAngle=Math.PI*0.08; ctl.maxPolarAngle=Math.PI*0.9; ctl.rotateSpeed=-(MOBIL_DOKUN?0.35:0.45); ctl.enableZoom=false; ctl.enablePan=false; ctl.update(); },true);
   if(cikis) cikis(true,true); }
@@ -1113,7 +1150,7 @@ function dongu(t){ tusHareket(t);
   if(ctl.target.y<ZEMIN_Y) ctl.target.y=ZEMIN_Y; if(cam.position.y<ZEMIN_Y+1.2) cam.position.y=ZEMIN_Y+1.2;
   if(!ucusVeri&&!fp){ if(yasakMi(cam.position)){ if(sonGecerli){ cam.position.copy(sonGecerli); ctl.update(); } } else (sonGecerli||(sonGecerli=new THREE.Vector3())).copy(cam.position); }
   { const n=THREE.MathUtils.clamp(cam.position.distanceTo(ctl.target)*0.012,0.1,4); if(Math.abs(n-cam.near)>0.02){ cam.near=n; cam.updateProjectionMatrix(); } } // uzaktan bakınca derinlik hassasiyeti: üst üste yüzeyler titremesin
-  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.22 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
+  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.23 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
 requestAnimationFrame(dongu);
 function koltugaUc(i){const k=koltuklar[i],p=ic(k.t),d=sira(k.kat,k.r).d; const g=window.__statGrubu.position.y;
   const yon=new THREE.Vector3(-p.nx,0,-p.nz); const goz=new THREE.Vector3(k.x,k.y+g+1.25,k.z);
@@ -1123,11 +1160,11 @@ function koltugaYakin(i){ // koltuğu yakından, önden-yukarıdan göster (giyd
   const dar=innerHeight>innerWidth; // telefonda giydirme paneli alttan açılır: karakter ekranın üst kısmında kalsın
   const tt=kp.clone().add(new THREE.Vector3(0,dar?-1.0:-0.4,0)), tc=kp.clone().add(new THREE.Vector3(-p.nx*(dar?3.6:4.5),dar?2.7:1.6,-p.nz*(dar?3.6:4.5)));
   kusBtn.style.display='block'; ucusGit(tt,tc,1500,4);}
-window.__STAT={THREE,scene,statGrubu:window.__statGrubu,cam,ctl,KM,koltuklar,asilRenk,biletGoster,isaretle,dilim,koltugaUc,koltugaYakin,ucusGit,url,ic,gozumden,yerim,kameraEkle,kameraSil,get fp(){return !!fp;},get kameraOynadi(){return kameraOynadi;}};
+window.__STAT={locaGir,THREE,scene,statGrubu:window.__statGrubu,cam,ctl,KM,koltuklar,asilRenk,biletGoster,isaretle,dilim,koltugaUc,koltugaYakin,ucusGit,url,ic,gozumden,yerim,kameraEkle,kameraSil,get fp(){return !!fp;},get kameraOynadi(){return kameraOynadi;}};
 // gündüz/gece: yönetici panelinden (ayar/ortam) gelir; gelene kadar son bilinen ayar (bu cihazda) kullanılır. ?gece=1/0 test için zorlar.
 { let m='gunduz'; try{ m=localStorage.getItem('oa_ortam')||m; }catch(_){} window.__ORTAM(m); }
 window.__HAZIR=true; { const b=document.getElementById('acBar'); if(b) b.style.width='55%'; }
 </script>
-<script type="module" src="uyelik.js?v=10"></script>
+<script type="module" src="uyelik.js?v=11"></script>
 </body>
 </html>

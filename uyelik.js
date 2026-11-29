@@ -100,6 +100,12 @@ kok.innerHTML = `
   <div id="yIsikNot" class="u-bilgi" aria-live="polite"></div>
   <div class="secim" style="margin-top:6px"><button id="yIsci"></button><button id="ySulama"></button></div>
   <h4>TEZAHÜRAT / MÜZİK (herkeste aynı anda çalar)</h4><div class="secim" id="ySes"></div>
+  <h4>BESTE YÜKLE (MP3, en fazla 40 MB)</h4>
+  <input id="yBesteAd" maxlength="60" placeholder="Beste adı (boş kalırsa dosya adı)">
+  <input id="yBesteDosya" type="file" accept=".mp3,audio/mpeg" style="font-size:13px">
+  <div class="satir"><button id="yBesteYukle" class="kirmizi">⬆ Yükle ve listeye ekle</button></div>
+  <div class="u-bilgi" style="padding:6px 0 0" id="yBesteDurum"></div>
+  <div class="liste" id="yBesteler"></div>
   <h4>ŞİKÂYETLER</h4><div class="liste" id="ySikayet"></div>
   <h4>SUSTURULANLAR</h4><div class="liste" id="ySustur"></div>
   <button id="yKapat" class="ana" style="width:100%;margin-top:16px">Kapat</button>
@@ -232,7 +238,8 @@ S.statGrubu.add(nokta);
 
 /* ---------------- dolap: forma, ten, saç, aksesuar (herkes görür: gorunum/{uid}) ---------------- */
 const DOLAP = {
-  f: [['siyah', 'Siyah', '#151517'], ['beyaz', 'Beyaz', '#f2f2ef'], ['cubuk', 'Çubuklu', '#f2f2ef'], ['kirmizi', 'Kırmızı', '#c8102e'], ['gri', 'Antrasit', '#4a4d52'], ['lacivert', 'Lacivert', '#1b2440']],
+  f: [['siyah', 'Siyah', '#151517'], ['beyaz', 'Beyaz', '#f2f2ef'], ['cubuk', 'Çubuklu', '#f2f2ef'], ['kirmizi', 'Kırmızı', '#c8102e'], ['gri', 'Antrasit', '#4a4d52'], ['lacivert', 'Lacivert', '#1b2440'],
+    ['armali', 'Siyah, göğüste arma', '#151517'], ['armalib', 'Beyaz, göğüste arma', '#f2f2ef'], ['kollu', 'Beyaz gövde, siyah kollar', '#f2f2ef'], ['ikiye', 'Yarı siyah yarı beyaz', '#151517'], ['kalin', 'Kalın çubuklu', '#f2f2ef']],
   t: [['1', '', '#f0c8a0'], ['2', '', '#e0b08a'], ['3', '', '#c98f63'], ['4', '', '#a8714a'], ['5', '', '#7a4f32']],
   s: [['kel', 'Kel', null], ['kisa', 'Kısa siyah', '#1b1410'], ['kahve', 'Kısa kahve', '#5a3720'], ['sari', 'Kısa sarı', '#d8b45a'], ['uzun', 'Uzun siyah', '#1b1410'], ['kizil', 'Uzun kızıl', '#7a3a1c']],
   x: [['atki', 'Atkı', null], ['yok', 'Yok', null], ['bere', 'Bere', null], ['bayrak', 'Bayrak', null], ['kollar', 'Kollar havada', null]],
@@ -247,6 +254,16 @@ const benAvatar = new THREE.Group(); benAvatar.visible = false; S.statGrubu.add(
 const parcalar = {}; // animasyon için: kolL, kolR, govde, kafa, bayrak
 const cubukDoku = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d');
   for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#f2f2ef' : '#151517'; x.fillRect(i * 8, 0, 8, 64); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+// v0.23 örnek formalar: ön yüz dokusu (arma / yarım / kalın çubuk), kollar ayrı renk
+const formaDoku = (() => { const onb = {};
+  const yap = (ad, ciz) => { const c = document.createElement('canvas'); c.width = 96; c.height = 120; const x = c.getContext('2d'); ciz(x, c.width, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; onb[ad] = {t, c, x}; return t; };
+  const arma = new Image(); arma.src = 'arma.png';
+  const armali = (ad, zemin, serit) => { const ciz = x => { x.fillStyle = zemin; x.fillRect(0, 0, 96, 120); x.fillStyle = serit; x.fillRect(0, 0, 96, 9); if (arma.complete && arma.naturalWidth) x.drawImage(arma, 54, 22, 26, 43); }; const t = yap(ad, ciz); arma.addEventListener('load', () => { ciz(onb[ad].x); t.needsUpdate = true; }); return t; };
+  return {
+    armali: armali('armali', '#151517', '#f2f2ef'), armalib: armali('armalib', '#f2f2ef', '#151517'),
+    ikiye: yap('ikiye', (x, w, h) => { x.fillStyle = '#151517'; x.fillRect(0, 0, w / 2, h); x.fillStyle = '#f2f2ef'; x.fillRect(w / 2, 0, w / 2, h); }),
+    kalin: yap('kalin', (x, w, h) => { for (let i = 0; i < 3; i++) { x.fillStyle = i % 2 ? '#151517' : '#f2f2ef'; x.fillRect(i * w / 3, 0, w / 3, h); } }),
+  }; })();
 const bayrakDoku = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 80; const x = c.getContext('2d');
   for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#f2f2ef' : '#151517'; x.fillRect(i * 16, 0, 16, 80); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
@@ -255,13 +272,16 @@ function avatarKur() {
   benAvatar.clear(); for (const k in parcalar) delete parcalar[k];
   const G = gorunumAl(ben?.uid), forma = renkOf('f', G.f), ten = renkOf('t', G.t), sac = renkOf('s', G.s);
   const mat = c => new THREE.MeshStandardMaterial({color: c, roughness: 0.75});
-  const formaMat = G.f === 'cubuk' ? new THREE.MeshStandardMaterial({map: cubukDoku, roughness: 0.75}) : mat(forma);
+  let formaMat = G.f === 'cubuk' ? new THREE.MeshStandardMaterial({map: cubukDoku, roughness: 0.75}) : mat(forma), kolMat = [formaMat, formaMat];
+  if (formaDoku[G.f]) { const on = new THREE.MeshStandardMaterial({map: formaDoku[G.f], roughness: 0.75}), yan = mat(G.f === 'armali' || G.f === 'ikiye' ? '#151517' : '#f2f2ef');
+    formaMat = [yan, yan, yan, yan, on, G.f === 'armali' || G.f === 'armalib' ? yan : on]; kolMat = G.f === 'ikiye' ? [mat('#f2f2ef'), mat('#151517')] : [yan, yan]; }
+  if (G.f === 'kollu') kolMat = [mat('#151517'), mat('#151517')];
   const kutu = (w, h, d, m, x, y, z, ust = benAvatar) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof m === 'string' ? mat(m) : m); o.position.set(x, y, z); ust.add(o); return o; };
   const govde = new THREE.Group(); benAvatar.add(govde); parcalar.govde = govde;
   kutu(0.34, 0.14, 0.42, PANT, 0, YS + 0.07, 0.15, govde); kutu(0.3, 0.4, 0.12, PANT, 0, YS - 0.13, 0.37, govde);    // bacaklar
   kutu(0.11, 0.08, 0.2, '#111', -0.08, YS - 0.32, 0.42, govde); kutu(0.11, 0.08, 0.2, '#111', 0.08, YS - 0.32, 0.42, govde); // ayakkabılar
   kutu(0.38, 0.48, 0.24, formaMat, 0, YS + 0.37, -0.04, govde);                                                     // forma
-  if (G.f !== 'cubuk') kutu(0.39, 0.06, 0.25, G.f === 'siyah' ? '#f2f2ef' : '#151517', 0, YS + 0.5, -0.04, govde); // göğüs şeridi
+  if (!['cubuk', 'armali', 'armalib', 'ikiye', 'kalin'].includes(G.f)) kutu(0.39, 0.06, 0.25, G.f === 'siyah' ? '#f2f2ef' : '#151517', 0, YS + 0.5, -0.04, govde); // göğüs şeridi
   const kafa = new THREE.Group(); kafa.position.set(0, YS + 0.68, -0.04); govde.add(kafa); parcalar.kafa = kafa;
   kutu(0.26, 0.28, 0.26, ten, 0, 0, 0, kafa); kutu(0.045, 0.05, 0.02, '#15100c', -0.06, 0.02, 0.131, kafa); kutu(0.045, 0.05, 0.02, '#15100c', 0.06, 0.02, 0.131, kafa);
   kutu(0.08, 0.02, 0.02, '#8a3b30', 0, -0.07, 0.131, kafa);                                                       // ağız
@@ -270,7 +290,7 @@ function avatarKur() {
   if (G.x === 'atki') { kutu(0.36, 0.09, 0.3, '#151517', 0, YS + 0.6, -0.03, govde); kutu(0.1, 0.32, 0.04, '#f2f2ef', 0.1, YS + 0.4, 0.1, govde); kutu(0.1, 0.08, 0.05, '#151517', 0.1, YS + 0.22, 0.1, govde); }
   for (const sx of [-1, 1]) { // kollar: omuzdan döner
     const kol = new THREE.Group(); kol.position.set(sx * 0.25, YS + 0.55, -0.02); govde.add(kol);
-    kutu(0.11, 0.34, 0.12, formaMat, 0, -0.16, 0, kol); kutu(0.1, 0.1, 0.1, ten, 0, -0.36, 0, kol);
+    kutu(0.11, 0.34, 0.12, kolMat[sx < 0 ? 0 : 1], 0, -0.16, 0, kol); kutu(0.1, 0.1, 0.1, ten, 0, -0.36, 0, kol);
     kol.rotation.x = -0.55; parcalar[sx < 0 ? 'kolL' : 'kolR'] = kol; }
   if (G.x === 'bayrak') { const sap = new THREE.Group(); sap.position.set(0, -0.36, 0); parcalar.kolR.add(sap);
     kutu(0.03, 1.5, 0.03, '#2a2f40', 0, 0.7, 0, sap);
@@ -454,7 +474,8 @@ function dolapCiz() {
   const G = gorunumAl(ben?.uid);
   for (const tur of ['f', 't', 's', 'x']) { const el = $('uS_' + tur); el.innerHTML = '';
     for (const [deger, ad, c] of DOLAP[tur]) { const b = document.createElement('button');
-      if (tur === 'f' || tur === 't') { b.style.background = deger === 'cubuk' ? 'repeating-linear-gradient(90deg,#151517 0 6px,#f2f2ef 6px 12px)' : c; b.title = ad; }
+      if (tur === 'f' || tur === 't') { b.style.background = {cubuk: 'repeating-linear-gradient(90deg,#151517 0 6px,#f2f2ef 6px 12px)', kalin: 'repeating-linear-gradient(90deg,#f2f2ef 0 14px,#151517 14px 28px)', ikiye: 'linear-gradient(90deg,#151517 50%,#f2f2ef 50%)',
+          kollu: 'linear-gradient(90deg,#151517 0 22%,#f2f2ef 22% 78%,#151517 78%)', armali: '#151517 url(arma.png) center/14px no-repeat', armalib: '#f2f2ef url(arma.png) center/14px no-repeat'}[deger] || c; b.title = ad; }
       else { b.textContent = ad; if (c) { b.style.background = c; b.style.color = '#fff'; } }
       b.classList.toggle('sec', G[tur] === deger);
       b.onclick = async () => { const yeni = Object.assign({}, G, {[tur]: deger}); gorunum.set(ben.uid, yeni); avatarKur(); benAvatarYerlestir(); figGuncelle(benN); dolapCiz();
@@ -648,6 +669,8 @@ yazmaDurumu();
 const ORTAM_AD = {gunduz: 'Gündüz', gece: 'Gece', otomatik: 'Otomatik'};
 onValue(ref(db, 'ayar'), s => {
   const v = s.val() || {}; kapiAyar = true;
+  YUKLENEN = Object.entries(v.parcalar || {}).filter(([, p]) => p && p.dosya && p.sure > 1).sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
+  PARCA = Object.assign({}, SABIT_PARCA); for (const [k, p] of YUKLENEN) PARCA[k] = {ad: p.ad, dosya: p.dosya, sure: p.sure, yuklenen: true};
   AYAR.ortam = v.ortam || 'gunduz'; AYAR.duyuru = v.duyuru || ''; AYAR.sohbetKapali = v.sohbetKapali === true; AYAR.isci = v.isci !== false; AYAR.sulama = v.sulama !== false; AYAR.isik = v.efekt?.isik === true; AYAR.ses = typeof v.efekt?.ses === 'number' ? v.efekt.ses : 0; AYAR.parca = PARCA[v.efekt?.sesParca] ? v.efekt.sesParca : 'efkar';
   AYAR.arma = v.efekt?.arma === true;
   window.__ORTAM?.(AYAR.ortam); window.__EFEKT?.('isci', AYAR.isci); window.__EFEKT?.('sulama', AYAR.sulama);
@@ -677,6 +700,7 @@ function yonetimCiz() {
       (AYAR.ses ? '<button data-p="dur">⏹ Durdur</button>' : '') + `<div class="u-bilgi" style="padding:6px 0 0;width:100%">${AYAR.ses ? 'Sırayla çalıyor, sondan sonra başa döner. Bir parçaya basınca oradan başlar.' : 'Bir parçaya bas: oradan başlayıp sırayla hepsi çalar.'}</div>`; }
   $('yIsci').textContent = '🦺 Görevliler: ' + (AYAR.isci ? 'açık' : 'kapalı'); $('yIsci').classList.toggle('sec', AYAR.isci);
   $('ySulama').textContent = '💦 Çim sulama: ' + (AYAR.sulama ? 'açık' : 'kapalı'); $('ySulama').classList.toggle('sec', AYAR.sulama);
+  $('yBesteler').innerHTML = YUKLENEN.length ? YUKLENEN.map(([k, p]) => `<div class="oge" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span>🎵 ${kacis(p.ad)} <small style="opacity:.55">${Math.floor(Math.round(p.sure) / 60)}:${String(Math.round(p.sure) % 60).padStart(2, '0')}</small></span><button data-bsil="${k}" style="padding:5px 8px!important;font-size:11.5px!important">🗑 Sil</button></div>`).join('') : '<div class="bos">Henüz yüklenen beste yok.</div>';
   // şikâyetler
   const sl = [...sikayetler.entries()].sort((a, b) => b[1].t - a[1].t);
   $('ySikSay').textContent = sl.length;
@@ -704,6 +728,32 @@ $('ySes').onclick = async e => { const k = e.target.closest('button')?.dataset.p
   const dur = k === 'dur';
   try { await update(ref(db, 'ayar/efekt'), dur ? {ses: 0} : {ses: serverTimestamp(), sesParca: k}); toast(dur ? 'Tezahürat durdu.' : PARCA[k].ad + ' başladı, sırayla devam edecek (herkeste).'); }
   catch (er) { console.warn(er); toast('Kaydedilemedi (yetki?).'); } };
+async function besteIstek(islem, id, govde) {
+  const tok = await ben.getIdToken();
+  const r = await fetch(`yukle.php?islem=${islem}${id ? '&id=' + id : ''}`, {method: 'POST', headers: {'X-Kimlik': tok}, body: govde || ''});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.hata || ('sunucu ' + r.status)); return j; }
+let besteMesgul = false;
+$('yBesteYukle').onclick = async () => {
+  if (besteMesgul) return; const f = $('yBesteDosya').files[0], d = $('yBesteDurum');
+  if (!f) { toast('Önce bir MP3 seç.'); return; }
+  if (!/\.mp3$/i.test(f.name)) { toast('Yalnız MP3 dosyası.'); return; }
+  if (f.size > 40 * 1024 * 1024) { toast('Dosya 40 MB\'tan büyük.'); return; }
+  const ad = ($('yBesteAd').value.trim() || f.name.replace(/\.mp3$/i, '').replace(/[_-]+/g, ' ')).slice(0, 60);
+  besteMesgul = true; $('yBesteYukle').disabled = true;
+  try {
+    d.textContent = 'Süre okunuyor…';
+    const sure = await new Promise(res => { const a = new Audio(), u = URL.createObjectURL(f); a.preload = 'metadata'; a.onloadedmetadata = () => { res(a.duration); URL.revokeObjectURL(u); }; a.onerror = () => res(0); a.src = u; });
+    if (!(sure > 1)) throw new Error('dosya çalınamıyor (bozuk MP3?)');
+    const {id} = await besteIstek('baslat'), P = 1024 * 1024;
+    for (let i = 0; i < f.size; i += P) { d.textContent = `Yükleniyor… %${Math.round(i / f.size * 100)}`; await besteIstek('parca', id, f.slice(i, i + P)); }
+    d.textContent = 'Kaydediliyor…'; const {dosya} = await besteIstek('bitir', id);
+    await set(ref(db, 'ayar/parcalar/' + id), {ad, dosya, sure: Math.round(sure * 100) / 100, t: serverTimestamp()});
+    d.textContent = `✓ "${ad}" listeye eklendi.`; $('yBesteDosya').value = ''; $('yBesteAd').value = '';
+  } catch (e) { console.warn(e); d.textContent = 'Yüklenemedi: ' + e.message; }
+  besteMesgul = false; $('yBesteYukle').disabled = false; yonetimCiz(); };
+$('yBesteler').onclick = async e => { const k = e.target.closest('button')?.dataset.bsil; if (!k || !PARCA[k]) return;
+  if (!confirm(`"${PARCA[k].ad}" silinsin mi?`)) return;
+  try { await remove(ref(db, 'ayar/parcalar/' + k)); await besteIstek('sil', k).catch(() => {}); toast('Beste silindi.'); } catch (er) { toast('Silinemedi.'); } };
 $('yIsci').onclick = () => ayarYaz('isci', !AYAR.isci);
 $('ySulama').onclick = () => ayarYaz('sulama', !AYAR.sulama);
 $('yTemizle').onclick = async () => { const n = mesajlar.size; if (!n) { toast('Silinecek mesaj yok.'); return; } if (!confirm(`Sohbetteki son ${n} mesaj herkes için silinsin mi?`)) return;
@@ -721,13 +771,14 @@ $('uYon').onclick = async e => { const b = e.target.closest('button'); if (!b) r
 
 /* ---------------- v0.20: tezahürat sesi — yönetici başlatır, herkeste aynı yerden çalar (döngü); ziyaretçi kendi sesini kısabilir ---------------- */
 let sunucuFark = 0; onValue(ref(db, '.info/serverTimeOffset'), s => { sunucuFark = s.val() || 0; });
-const PARCA = {efkar: {ad: 'Sen Benim Her Gece Efkârım', dosya: 'sarki_efkar.mp3', sure: 97.12}, ates: {ad: 'Ateşini Yolla Bana', dosya: 'sarki_ates.mp3', sure: 119.67}, outro: {ad: 'Wegh – Outro', dosya: 'sarki_outro.mp3', sure: 73.93}};
-const LISTE = Object.keys(PARCA); // v0.22: çalma listesi — seçilen parçadan başlar, biri bitince sıradakine geçer, sonuncudan sonra başa döner
+const SABIT_PARCA = {efkar: {ad: 'Sen Benim Her Gece Efkârım', dosya: 'sarki_efkar.mp3', sure: 97.12}, ates: {ad: 'Ateşini Yolla Bana', dosya: 'sarki_ates.mp3', sure: 119.67}, outro: {ad: 'Wegh – Outro', dosya: 'sarki_outro.mp3', sure: 73.93}};
+let PARCA = Object.assign({}, SABIT_PARCA), YUKLENEN = []; // v0.23: panelden yüklenen besteler (ayar/parcalar) listenin sonuna eklenir
+// v0.22: çalma listesi — seçilen parçadan başlar, biri bitince sıradakine geçer, sonuncudan sonra başa döner
 const ses = new Audio(); ses.preload = 'none';
 let sesKapali = false; try { sesKapali = sessionStorage.getItem('oa_ses') === '0'; } catch (e) {} // her girişte ses açık başlar; kısma yalnız bu ziyaret için
 let sesBekliyor = false, sesK = null; // tarayıcı izin vermedi: ilk dokunuşta başlat
 function sesKonum() { // herkeste aynı: başlangıç zamanından bu yana geçen süre → hangi parça, kaçıncı saniye
-  const i0 = Math.max(0, LISTE.indexOf(AYAR.parca)), top = LISTE.reduce((a, k) => a + PARCA[k].sure, 0);
+  const LISTE = Object.keys(PARCA), i0 = Math.max(0, LISTE.indexOf(AYAR.parca)), top = LISTE.reduce((a, k) => a + PARCA[k].sure, 0);
   let g = (((Date.now() + sunucuFark - AYAR.ses) / 1000) % top + top) % top;
   for (let j = 0; j < LISTE.length; j++) { const k = LISTE[(i0 + j) % LISTE.length]; if (g < PARCA[k].sure) return {k, sn: g}; g -= PARCA[k].sure; }
   return {k: LISTE[i0], sn: 0};
