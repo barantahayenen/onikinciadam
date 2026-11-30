@@ -118,6 +118,8 @@ kok.innerHTML = `
   <div class="secim"><button id="yIsik"></button><button id="yArma"></button></div><div class="secim" style="margin-top:6px"><button id="yFisek"></button></div>
   <div id="yIsikNot" class="u-bilgi" aria-live="polite"></div>
   <div class="secim" style="margin-top:6px"><button id="yIsci"></button><button id="ySulama"></button><button id="ySahaIsik"></button></div>
+  <h4>MAÇ TEKRARI (deneme · BJK 2-1 GS, herkeste aynı anda)</h4>
+  <div class="secim"><button id="yTekrarOzet"></button><button id="yTekrarTam"></button><button id="yTekrarDur">⏹ Durdur</button></div>
   <h4>TEZAHÜRAT / MÜZİK (herkeste aynı anda çalar)</h4><div class="secim" id="ySes"></div>
   <h4>BESTE YÜKLE (MP3, en fazla 40 MB)</h4>
   <input id="yBesteAd" maxlength="60" placeholder="Beste adı (boş kalırsa dosya adı)">
@@ -977,6 +979,8 @@ onValue(ref(db, 'ayar'), s => {
   AYAR.arma = v.efekt?.arma === true; AYAR.fisek = v.efekt?.fisek === true;
   AYAR.gol = typeof v.efekt?.gol === 'number' ? v.efekt.gol : 0;
   AYAR.dalga = typeof v.efekt?.dalga === 'number' ? v.efekt.dalga : 0;
+  AYAR.tekrar = typeof v.efekt?.tekrar === 'number' ? v.efekt.tekrar : 0; AYAR.tekrarMod = v.efekt?.tekrarMod === 'tam' ? 'tam' : 'ozet';
+  window.__SUNUCU_FARK = sunucuFark; window.__TEKRAR?.ayarla(AYAR.tekrar, AYAR.tekrarMod); // maç tekrarı: herkeste aynı anda (mac-tekrari.js)
   AYAR.tifo = v.tifo || 'yok'; AYAR.mac = v.mac || null; AYAR.localar = v.localar || null;
   AYAR.pankartlar = v.pankartlar || null;
 
@@ -1057,6 +1061,8 @@ function yonetimCiz() {
 
   $('yFisek').textContent = AYAR.fisek ? '🎇 Havai fişek atılıyor → durdur' : '🎇 Havai fişek başlat'; $('yFisek').classList.toggle('sec', AYAR.fisek);
   $('yIsci').textContent = '🦺 Görevliler: ' + (AYAR.isci ? 'açık' : 'kapalı'); $('yIsci').classList.toggle('sec', AYAR.isci);
+  $('yTekrarOzet').textContent = '⚽ Özet (~10 dk)'; $('yTekrarOzet').classList.toggle('sec', AYAR.tekrar > 0 && AYAR.tekrarMod === 'ozet');
+  $('yTekrarTam').textContent = '⚽ Tam (90 dk)'; $('yTekrarTam').classList.toggle('sec', AYAR.tekrar > 0 && AYAR.tekrarMod === 'tam');
   $('ySulama').textContent = '💦 Çim sulama: ' + (AYAR.sulama ? 'açık' : 'kapalı'); $('ySulama').classList.toggle('sec', AYAR.sulama);
   $('ySahaIsik').textContent = '💡 Saha ışığı: ' + (AYAR.sahaIsik ? 'açık' : 'kapalı'); $('ySahaIsik').classList.toggle('sec', AYAR.sahaIsik);
 
@@ -1156,6 +1162,8 @@ $('yBesteYukle').onclick = async () => {
 $('yBesteler').onclick = async e => { const k = e.target.closest('button')?.dataset.bsil; if (!k || !PARCA[k]) return;
   if (!confirm(`"${PARCA[k].ad}" silinsin mi?`)) return;
   try { await remove(ref(db, 'ayar/parcalar/' + k)); await besteIstek('sil', k).catch(() => {}); toast('Beste silindi.'); } catch (er) { toast('Silinemedi.'); } };
+const tekrarYaz = async m => { try { await update(ref(db, 'ayar/efekt'), m === 'dur' ? {tekrar: 0} : {tekrar: serverTimestamp(), tekrarMod: m}); toast(m === 'dur' ? 'Maç tekrarı durdu.' : 'Maç tekrarı başladı (herkeste, ' + (m === 'tam' ? 'tam' : 'özet') + ').'); } catch (er) { console.warn(er); toast('Kaydedilemedi (yetki?).'); } };
+$('yTekrarOzet').onclick = () => tekrarYaz('ozet'); $('yTekrarTam').onclick = () => tekrarYaz('tam'); $('yTekrarDur').onclick = () => tekrarYaz('dur');
 $('yFisek').onclick = () => ayarYaz('efekt/fisek', !AYAR.fisek, AYAR.fisek ? 'Havai fişek durdu.' : 'Havai fişek başladı (herkeste).');
 $('yIsci').onclick = () => ayarYaz('isci', !AYAR.isci);
 $('ySulama').onclick = () => ayarYaz('sulama', !AYAR.sulama);

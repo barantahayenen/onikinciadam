@@ -75,6 +75,7 @@ import {isikYazisiKur,DOLGU_BASLA,DOLGU_SURE} from './isik-yazisi.js?v=3';
 import {golSesi,davulSesi,oyunSesi,dudukSesi} from './ses-efekt.js?v=3';
 import {canliEkranKur,ekPankartKur} from './ekran-ve-sponsor.js?v=3';
 import {localarKur,tifoKur,atmosferEkKur,sahaIsiklariKur,penaltiKur} from './loca-ve-atmosfer.js?v=8';
+import {macTekrariKur} from './mac-tekrari.js?v=1';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {Sky} from 'three/addons/objects/Sky.js';
@@ -1386,11 +1387,14 @@ if(url.has('isik')) setTimeout(()=>{
   window.__ISIK_SOVLARI(false,false);
 },500);
 window.__GUNES=gunesYuk;
+const TEKRAR=macTekrariKur({statGrubu:window.__statGrubu,golSovu,simdi:()=>Date.now()+(window.__SUNUCU_FARK||0)}); window.__TEKRAR=TEKRAR;
+if(url.has('tekrar')){ TEKRAR.ofsetAyarla(+url.get('tekrarsn')||0); TEKRAR.ayarla(Date.now(),url.get('tekrar')==='tam'?'tam':'ozet',true); } // test: ?tekrar=ozet|tam&tekrarsn=başlangıç sn
 window.__KARE_IC=[
   t=>GECE.adim(t), t=>FISEK.adim(t), t=>window.__PANO.adim(t), t=>ISIK.adim(t),
   t=>CANLI_EKRAN.adim(t), t=>ATMOSFER_EK.adim(t,GECE.spotK), t=>PENALTI.adim(t),
   t=>{ ISCI.gor(EFEKT.isci); if(EFEKT.isci) ISCI.adim(t); },
-  t=>{ SULAMA.gor(EFEKT.sulama); if(EFEKT.sulama) SULAMA.adim(t,!ISIK.armaGorunur); }
+  t=>{ SULAMA.gor(EFEKT.sulama); if(EFEKT.sulama) SULAMA.adim(t,!ISIK.armaGorunur); },
+  t=>TEKRAR.adim(t)
 ];
 window.__GECE_YENI=()=>GECE.yenile(); // şehir geç yüklenirse gece ayarını ona da uygula
 
@@ -1505,7 +1509,7 @@ function dongu(t){ tusHareket(t);
   if(ctl.target.y<ZEMIN_Y) ctl.target.y=ZEMIN_Y; if(cam.position.y<ZEMIN_Y+1.2) cam.position.y=ZEMIN_Y+1.2;
   if(!ucusVeri&&!fp&&!PENALTI?.aktif){ if(yasakMi(cam.position)){ if(sonGecerli){ cam.position.copy(sonGecerli); ctl.update(); } } else (sonGecerli||(sonGecerli=new THREE.Vector3())).copy(cam.position); }
   { const n=THREE.MathUtils.clamp(cam.position.distanceTo(ctl.target)*0.012,0.1,4); if(Math.abs(n-cam.near)>0.02){ cam.near=n; cam.updateProjectionMatrix(); } } // uzaktan bakınca derinlik hassasiyeti: üst üste yüzeyler titremesin
-  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.27 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
+  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.28 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
 requestAnimationFrame(dongu);
 function koltugaUc(i){if(PENALTI.aktif)PENALTI.kapat(true); const k=koltuklar[i],p=ic(k.t),d=sira(k.kat,k.r).d; const g=window.__statGrubu.position.y;
   const yon=new THREE.Vector3(-p.nx,0,-p.nz); const goz=new THREE.Vector3(k.x,k.y+g+1.25,k.z);
@@ -1543,6 +1547,6 @@ window.__STAT={
 { let m='gunduz'; try{ m=localStorage.getItem('oa_ortam')||m; }catch(_){} window.__ORTAM(m); }
 window.__HAZIR=true; { const b=document.getElementById('acBar'); if(b) b.style.width='55%'; }
 </script>
-<script type="module" src="uyelik.js?v=18"></script>
+<script type="module" src="uyelik.js?v=19"></script>
 </body>
 </html>

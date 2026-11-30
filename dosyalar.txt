@@ -5,6 +5,8 @@ isik-yazisi.js
 ses-efekt.js
 ekran-ve-sponsor.js
 loca-ve-atmosfer.js
+mac-tekrari.js
+mac_bjk_gs_20250329.json
 oyuncu-ve-gelir.js
 arma.png
 cevre.json
