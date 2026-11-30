@@ -130,6 +130,7 @@ kok.innerHTML = `
   <div id="uYonEk"></div>
   <h4>ŞİKÂYETLER</h4><div class="liste" id="ySikayet"></div>
   <h4>SUSTURULANLAR</h4><div class="liste" id="ySustur"></div>
+  <h4>SON GÖRÜLENLER (son 20 · yalnız sen görürsün)</h4><div class="liste" id="ySonGor"></div>
   <button id="yKapat" class="ana" style="width:100%;margin-top:16px">Kapat</button>
 </div></div>
 <div class="u-dolap" id="uDolap"><h3>👕 Karakterini giydir</h3><div style="font:600 12px system-ui;opacity:.75">Herkes seni böyle görür. Çevrimiçiyken renklisin, çıkınca gri.</div>
@@ -187,7 +188,7 @@ kok.innerHTML = `
 </div></div>
 <div class="u-modal" id="uKvkk"><div class="u-kutu">
   <h3>Aydınlatma metni (KVKK)</h3>
-  <p><b>Ne topluyoruz?</b> Giriş için e-posta adresin (Google ile girersen Google hesabının e-postası) ve senin yazdığın görünen ad. Sohbete yazdığın mesajlar ve sitede olup olmadığın bilgisi.</p>
+  <p><b>Ne topluyoruz?</b> Giriş için e-posta adresin (Google ile girersen Google hesabının e-postası) ve senin yazdığın görünen ad. Sohbete yazdığın mesajlar, sitede olup olmadığın bilgisi ve siteye son giriş/çıkış zamanın (yalnız yönetici görür).</p>
   <p><b>Ne için?</b> Sana bir koltuk vermek, adını tribünde ve sohbette göstermek, sohbeti küfür/spam'den korumak. E-posta adresin sitede kimseye gösterilmez.</p>
   <p><b>Nerede?</b> Google Firebase (Avrupa sunucuları). Üçüncü kişilerle paylaşılmaz, satılmaz, reklam için kullanılmaz.</p>
   <p><b>Haklarının hepsi sende:</b> "Hesabım → Hesabımı ve koltuğumu sil" ile adın, koltuğun ve hesabın anında silinir. Sorular: Instagram'da @onikinnciadam sayfasına mesaj.</p>
@@ -655,16 +656,22 @@ let varlikDeneme = 0, varlikZ = null;
 async function varlikYaz() {
   if (!bagli || !ben || !benN || varlikYaziyor) return; varlikYaziyor = true; clearTimeout(varlikZ);
   const r = ref(db, 'cevrimici/' + ben.uid);
-  try { await onDisconnect(r).remove(); await set(r, serverTimestamp()); varlikDeneme = 0; }
+  try { await onDisconnect(r).remove(); await set(r, serverTimestamp()); varlikDeneme = 0; sonGorYaz(); }
   catch (e) { console.warn('varlık', e); varlikDeneme++; varlikZ = setTimeout(varlikYaz, Math.min(30000, 800 * 2 ** Math.min(varlikDeneme, 6))); }
   varlikYaziyor = false;
+}
+// son görülme: giriş (g) şimdi, çıkış (c) bağlantı kopunca sunucu yazar. Yalnız yönetici okur. Hata olursa varlığı bozmaz.
+async function sonGorYaz() {
+  if (!ben) return; const k = 'sonGorulme/' + ben.uid;
+  try { await onDisconnect(ref(db, k + '/c')).set(serverTimestamp()); await update(ref(db, k), {g: serverTimestamp()}); } catch (e) { console.warn('son görülme', e); }
 }
 function varlikBaslat() {
   if (varlikDinle) varlikDinle(); if (varlikKendi) varlikKendi();
   varlikDinle = onValue(ref(db, '.info/connected'), s => { bagli = !!s.val(); if (bagli) varlikYaz(); });
   varlikKendi = onValue(ref(db, 'cevrimici/' + ben.uid), s => { if (!s.exists()) { clearTimeout(varlikZ); varlikZ = setTimeout(varlikYaz, 400); } });
 }
-async function varlikBitir() { clearTimeout(varlikZ); varlikDeneme = 0; if (varlikDinle) { varlikDinle(); varlikDinle = null; } if (varlikKendi) { varlikKendi(); varlikKendi = null; } bagli = false; if (ben) { try { await remove(ref(db, 'cevrimici/' + ben.uid)); } catch (e) {} } }
+async function varlikBitir() { clearTimeout(varlikZ); varlikDeneme = 0; if (varlikDinle) { varlikDinle(); varlikDinle = null; } if (varlikKendi) { varlikKendi(); varlikKendi = null; } bagli = false; if (ben) { try { await remove(ref(db, 'cevrimici/' + ben.uid)); } catch (e) {}
+  if (benN) { const c = ref(db, 'sonGorulme/' + ben.uid + '/c'); try { await onDisconnect(c).cancel(); await set(c, serverTimestamp()); } catch (e) {} } } }
 
 /* ---------------- giriş ---------------- */
 $('uGirisBtn').onclick = () => { if (ben) { hesapAc(); } else ac('uGiris'); };
@@ -769,7 +776,7 @@ $('uHesapSil').onclick = async () => {
     await varlikBitir();
     const g = {['uye/' + ben.uid]: null}; if (benN) g['koltuk/' + benN] = null;
     await update(ref(db), g);
-    await remove(ref(db, 'gorunum/' + ben.uid)).catch(() => {}); await remove(ref(db, 'hareket/' + ben.uid)).catch(() => {});
+    await remove(ref(db, 'gorunum/' + ben.uid)).catch(() => {}); await remove(ref(db, 'hareket/' + ben.uid)).catch(() => {}); await remove(ref(db, 'sonGorulme/' + ben.uid)).catch(() => {});
     await deleteUser(ben);
     ac('uHesap', false); toast('Hesabın silindi.'); setTimeout(() => location.reload(), 1200);
   } catch (e) {
@@ -1028,7 +1035,7 @@ onValue(ref(db, 'ayar'), s => {
 
 setInterval(() => { if (AYAR.mac) macRozetGuncelle(document.getElementById('macRozet'), AYAR.mac); }, 1000);
 
-function yonetimDurum() { $('uYonBtn').style.display = yonetici ? 'block' : 'none'; if (!yonetici) { ac('uYon', false); sikayetDinleBitir(); } }
+function yonetimDurum() { $('uYonBtn').style.display = yonetici ? 'block' : 'none'; if (!yonetici) { ac('uYon', false); sikayetDinleBitir(); sonGorBitir(); } }
 async function ayarYaz(alan, deger, mesaj) {
   try { await set(ref(db, 'ayar/' + alan), deger); if (mesaj) toast(mesaj); }
   catch (e) { console.warn('ayar yaz', e); toast('Kaydedilemedi (yetki?).'); }
@@ -1116,7 +1123,40 @@ function yonetimCiz() {
       row.append(sp, b); ysus.appendChild(row);
     }
   }
+  sonGorCiz();
   yonetimEk.yenile();
+}
+
+/* ---------------- son görülenler (yalnız yönetici okur) ---------------- */
+const sonGor = new Map(); let sonGorDinle = null;
+function sonGorBasla() { if (sonGorDinle) return; sonGorDinle = onValue(query(ref(db, 'sonGorulme'), orderByChild('g'), limitToLast(60)), s => { sonGor.clear(); s.forEach(c => { sonGor.set(c.key, c.val() || {}); }); sonGorCiz(); }, e => console.warn('son görülme', e)); }
+function sonGorBitir() { if (sonGorDinle) { sonGorDinle(); sonGorDinle = null; } sonGor.clear(); }
+function sonGorZaman(t) {
+  const fark = Date.now() - t, dk = Math.floor(fark / 60000);
+  if (dk < 1) return 'az önce'; if (dk < 60) return dk + ' dk önce';
+  const d = new Date(t), bugun = new Date(), saat = d.toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul'});
+  const gun = x => x.toLocaleDateString('tr-TR', {timeZone: 'Europe/Istanbul'});
+  if (gun(d) === gun(bugun)) return 'bugün ' + saat;
+  if (gun(d) === gun(new Date(bugun - 864e5))) return 'dün ' + saat;
+  return d.toLocaleDateString('tr-TR', {day: 'numeric', month: 'short', timeZone: 'Europe/Istanbul'}) + ' ' + saat;
+}
+function sonGorCiz() {
+  const el = $('ySonGor'); if (!el || !$('uYon').classList.contains('ac')) return;
+  const satir = [];
+  for (const [uid, v] of sonGor) { const n = uidN.get(uid), kk = n && koltuk.get(n); if (!kk || kk.u !== uid) continue;
+    const canli = cevrimici.has(uid), son = Math.max(v.g || 0, v.c || 0); satir.push({uid, ad: kk.a, n, canli, son, g: v.g || 0}); }
+  satir.sort((a, b) => (b.canli - a.canli) || (b.son - a.son));
+  el.textContent = '';
+  if (!satir.length) { const bos = document.createElement('div'); bos.className = 'bos'; bos.textContent = 'Henüz kayıt yok (özellik yeni; girenler buraya düşer).'; el.appendChild(bos); return; }
+  for (const r of satir.slice(0, 20)) {
+    const row = document.createElement('div'); row.className = 'oge';
+    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px';
+    const ad = document.createElement('span'); ad.textContent = r.ad + ' · ' + r.n;
+    const z = document.createElement('span'); z.style.cssText = 'opacity:.8;font-size:12px;white-space:nowrap;text-align:right';
+    z.textContent = r.canli ? '🟢 şu an statta' : sonGorZaman(r.son);
+    if (r.g) z.title = 'Son giriş: ' + new Date(r.g).toLocaleString('tr-TR', {timeZone: 'Europe/Istanbul'});
+    row.append(ad, z); el.appendChild(row);
+  }
 }
 
 function koltukAdi(uid) { for (const v of koltuk.values()) if (v.u === uid) return v.a; return 'koltuğu olmayan üye'; }
@@ -1124,7 +1164,7 @@ const sikayetler = new Map(); let sikDinle = null;
 function sikayetDinleBasla() { if (sikDinle) return; sikDinle = onValue(ref(db, 'sikayet'), s => { sikayetler.clear(); s.forEach(c => { sikayetler.set(c.key, c.val()); }); yonetimCiz(); }, e => console.warn('şikâyet', e)); }
 function sikayetDinleBitir() { if (sikDinle) { sikDinle(); sikDinle = null; } sikayetler.clear(); }
 let yonZ = null;
-$('uYonBtn').onclick = () => { if (!yonetici) return; ac('uYon'); sikayetDinleBasla(); yonetimCiz(); clearInterval(yonZ); yonZ = setInterval(() => { if (!$('uYon').classList.contains('ac')) return clearInterval(yonZ); yonetimCiz(); }, 5000); };
+$('uYonBtn').onclick = () => { if (!yonetici) return; ac('uYon'); sikayetDinleBasla(); sonGorBasla(); yonetimCiz(); clearInterval(yonZ); yonZ = setInterval(() => { if (!$('uYon').classList.contains('ac')) return clearInterval(yonZ); yonetimCiz(); }, 5000); };
 $('yKapat').onclick = () => ac('uYon', false);
 $('yOrtam').onclick = e => { const o = e.target.closest('button')?.dataset.o; if (o) ayarYaz('ortam', o, ORTAM_AD[o] + ' herkes için açıldı.'); };
 $('yDuyuruYay').onclick = () => { const d = $('yDuyuru').value.trim().replace(/\s+/g, ' ').slice(0, 140); if (!d) { toast('Önce duyuruyu yaz.'); return; } $('yDuyuru').blur(); ayarYaz('duyuru', d, 'Duyuru yayında.'); };
