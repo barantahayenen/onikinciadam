@@ -902,7 +902,7 @@ async function gonder() {
   if (sohbetMod === 'loca') {
     const id = push(ref(db, 'locaSohbet/' + aktifLocaId)).key;
     try {
-      await set(ref(db, `locaSohbet/${aktifLocaId}/${id}`), {u: ben.uid, a: benAd, k: String(benN), m: m.slice(0, 200), t: serverTimestamp()});
+      await update(ref(db), {[`locaSohbet/${aktifLocaId}/${id}`]: {u: ben.uid, a: benAd, k: String(benN), m: m.slice(0, 200), t: serverTimestamp()}, ['sonMesaj/' + ben.uid]: serverTimestamp()}); // sonMesaj: kuraldaki 3 sn sınırı (genel sohbetle aynı)
       inp.value = ''; sonGonder = Date.now();
     } catch (_) {
       locaKuralHatasi = true;
