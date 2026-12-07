@@ -2,7 +2,7 @@
 // Yapı ve kurallar: isler/bjk_stadyum/firebase/ (database.rules.json). ?emu=1 → yalnızca localhost emülatörü.
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
-  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, deleteUser,
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithCustomToken, sendPasswordResetEmail, signOut, deleteUser,
   connectAuthEmulator, browserLocalPersistence, setPersistence} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {getDatabase, ref, onValue, onChildAdded, onChildRemoved, onChildChanged, get, update, set, remove, push,
   runTransaction, onDisconnect, serverTimestamp, query, orderByChild, limitToLast, connectDatabaseEmulator} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
@@ -148,14 +148,19 @@ kok.innerHTML = `
   <div class="u-yaz" id="uYaz"><input id="uMesaj" maxlength="200" placeholder="Mesaj yaz…" autocomplete="off"><button id="uGonder" class="ana">Gönder</button></div>
 </div>
 <div class="u-modal" id="uGiris"><div class="u-kutu">
-  <h3>12. Adam'a katıl</h3><p>Kayıt ol, stattaki koltuğun adınla dolsun. Sitedeyken tribünde parlarsın, sohbete yazabilirsin.</p>
-  <button id="uGoogle" class="ana" style="width:100%">Google ile devam et</button>
+  <h3>12. Adam hesabınla gir</h3><p>Stattaki koltuğun 12. Adam hesabına bağlı: siteye üye olan herkesin koltuğu hazır. Ayrıca kayıt yok.</p>
+  <button id="uSiteGiris" class="ana" style="width:100%">12. Adam ile giriş yap</button>
+  <button id="uSiteKayit" style="width:100%;margin-top:6px">Hesap aç (ücretsiz)</button>
+  <details id="uEskiHesap" style="margin-top:10px"><summary style="cursor:pointer;opacity:.7;font-size:12px">Eski stadyum hesabıyla gir (yalnız önceden kaydolanlar)</summary>
+  <button id="uGoogle" style="width:100%;margin-top:8px">Google ile devam et</button>
   <div class="u-ayrac">ya da e-posta</div>
   <input id="uEposta" type="email" placeholder="E-posta" autocomplete="email">
   <input id="uSifre" type="password" placeholder="Şifre (en az 6 karakter)" autocomplete="current-password">
   <div class="hata" id="uGirisHata"></div>
-  <div class="satir"><button id="uEGiris">Giriş yap</button><button id="uEKayit" class="ana">Kayıt ol</button></div>
-  <p style="margin-top:10px"><a href="#" id="uSifreUnut">Şifremi unuttum</a> · <a href="#" class="uKvkkAc">Gizlilik / KVKK</a></p>
+  <div class="satir"><button id="uEGiris" class="ana">Giriş yap</button><button id="uEKayit" style="display:none">Kayıt ol</button></div>
+  <p style="margin-top:10px"><a href="#" id="uSifreUnut">Şifremi unuttum</a></p>
+  </details>
+  <p style="margin-top:10px"><a href="#" class="uKvkkAc">Gizlilik / KVKK</a></p>
   <button id="uGirisKapat" style="width:100%;margin-top:4px">Vazgeç</button>
 </div></div>
 <div class="u-modal" id="uKoltuk"><div class="u-kutu">
@@ -188,7 +193,8 @@ kok.innerHTML = `
 </div></div>
 <div class="u-modal" id="uKvkk"><div class="u-kutu">
   <h3>Aydınlatma metni (KVKK)</h3>
-  <p><b>Ne topluyoruz?</b> Giriş için e-posta adresin (Google ile girersen Google hesabının e-postası) ve senin yazdığın görünen ad. Sohbete yazdığın mesajlar, sitede olup olmadığın bilgisi ve siteye son giriş/çıkış zamanın (yalnız yönetici görür).</p>
+  <p><b>12. Adam hesabınla girersen</b> stadyuma yalnız kullanıcı adın ve koltuk numaran gider; e-posta ya da şifren gitmez. Koltuğun site hesabına bağlıdır, site hesabını silersen koltuğun da boşalır.</p>
+  <p><b>Eski stadyum hesabı:</b> giriş için e-posta adresin (Google ile girersen Google hesabının e-postası) ve senin yazdığın görünen ad. Sohbete yazdığın mesajlar, sitede olup olmadığın bilgisi ve siteye son giriş/çıkış zamanın (yalnız yönetici görür).</p>
   <p><b>Ne için?</b> Sana bir koltuk vermek, adını tribünde ve sohbette göstermek, sohbeti küfür/spam'den korumak. E-posta adresin sitede kimseye gösterilmez.</p>
   <p><b>Nerede?</b> Google Firebase (Avrupa sunucuları). Üçüncü kişilerle paylaşılmaz, satılmaz, reklam için kullanılmaz.</p>
   <p><b>Haklarının hepsi sende:</b> "Hesabım → Hesabımı ve koltuğumu sil" ile adın, koltuğun ve hesabın anında silinir. Sorular: Instagram'da @onikinnciadam sayfasına mesaj.</p>
@@ -673,7 +679,68 @@ function varlikBaslat() {
 async function varlikBitir() { clearTimeout(varlikZ); varlikDeneme = 0; if (varlikDinle) { varlikDinle(); varlikDinle = null; } if (varlikKendi) { varlikKendi(); varlikKendi = null; } bagli = false; if (ben) { try { await remove(ref(db, 'cevrimici/' + ben.uid)); } catch (e) {}
   if (benN) { const c = ref(db, 'sonGorulme/' + ben.uid + '/c'); try { await onDisconnect(c).cancel(); await set(c, serverTimestamp()); } catch (e) {} } } }
 
+/* ---------------- 12. Adam site bağı: site oturumu = stadyum girişi; maç modu ---------------- */
+// Site (onikinciadam.net) /sozluk?stad=durum: girdi mi, koltuğu, maç modu. /sozluk?stad=giris: Firebase custom token (uid site_<id>).
+const SITE = {durum: null, giris: null, bekliyor: true, deniyor: false};
+const siteUid = u => !!(u && String(u.uid).startsWith('site_'));
+const macAcik = () => !!SITE.durum?.macModu?.acik;
+async function siteDurumAl() {
+  try { const r = await fetch('/sozluk?stad=durum', {credentials: 'same-origin', cache: 'no-store'}); return r.ok ? await r.json() : null; } catch (e) { return null; }
+}
+async function siteIstek(tur) {
+  const r = await fetch('/sozluk?stad=' + tur, {method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: {'X-Requested-With': 'XMLHttpRequest'}});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.mesaj || 'Site bağlantısı kurulamadı.');
+  return j;
+}
+async function siteBagla() {
+  const d = SITE.durum, u = auth.currentUser;
+  if (!d) return;
+  if (siteUid(u) && (!d.girdi || u.uid !== d.ben?.uid)) { await varlikBitir(); await signOut(auth); return siteBagla(); } // siteden çıkmış ya da başka hesap
+  if (!d.girdi || !d.kurulum || SITE.deniyor) return;
+  if (u && (u.uid === d.ben?.uid || (u.email === YONETICI_EPOSTA && u.emailVerified))) return; // yönetici kendi Google hesabıyla kalabilir
+  SITE.deniyor = true;
+  try { SITE.giris = await siteIstek('giris'); await signInWithCustomToken(auth, SITE.giris.token); }
+  catch (e) { console.warn('site girişi', e); toast(String(e.message || e).replace('Firebase: ', ''), 4000); }
+  finally { SITE.deniyor = false; }
+}
+async function siteKoltukAl(u) {
+  // Koltuğu site verir (sunucu Firebase'e yazdıysa uye/ zaten vardır). Yoksa burada alınır; doluysa site yenisini verir.
+  for (let deneme = 0; deneme < 3 && ben === u; deneme++) {
+    try {
+      if (!SITE.giris) SITE.giris = await siteIstek('giris');
+      const n = +SITE.giris.n, ad = SITE.giris.ad;
+      await update(ref(db), {['koltuk/' + n]: {u: u.uid, a: ad}, ['uye/' + u.uid]: String(n)});
+      benN = n; benAd = ad; koltugumOldu(); kapiSon = ''; return;
+    } catch (e) {
+      if (!String(e).includes('PERMISSION_DENIED')) { toast('Koltuk alınamadı: ' + String(e.message || e).replace('Firebase: ', ''), 4000); return; }
+      try { SITE.giris = await siteIstek('dolu'); } catch (er) { toast(String(er.message || er), 4000); return; }
+    }
+  }
+}
+function macModuCiz() {
+  let el = $('uMacModu');
+  if (!el) { el = document.createElement('div'); el.id = 'uMacModu';
+    el.style.cssText = 'position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;background:rgba(12,12,13,.85);border:1px solid #333;border-radius:999px;padding:5px 12px;font:700 11px system-ui;color:#ddd;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis';
+    document.body.appendChild(el); }
+  const mm = SITE.durum?.macModu;
+  if (!mm || !stadaGirdi) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.style.borderColor = mm.acik ? '#e30a17' : '#333';
+  el.textContent = mm.acik ? ('🔴 Maç modu açık' + (mm.mac ? ' · ' + mm.mac.ad : ''))
+    : ('Maç modu kapalı' + (mm.sonraki ? ' · sıradaki: ' + mm.sonraki.ad + ' ' + mm.sonraki.yazi + ' (1 saat önce açılır)' : ''));
+}
+async function siteYenile() {
+  const once = JSON.stringify(SITE.durum?.macModu || null);
+  const d = await siteDurumAl(); if (d && d.ok) SITE.durum = d;
+  await siteBagla();
+  if (JSON.stringify(SITE.durum?.macModu || null) !== once && sonAyar) ayarIsle(sonAyar); // maç modu değişti: skorbord/şovlar yeniden
+  macModuCiz();
+}
+
 /* ---------------- giriş ---------------- */
+$('uSiteGiris').onclick = () => { location.href = SITE.durum?.giris || '/'; };
+$('uSiteKayit').onclick = () => { location.href = SITE.durum?.kayit || '/register'; };
 $('uGirisBtn').onclick = () => { if (ben) { hesapAc(); } else ac('uGiris'); };
 $('uGirisKapat').onclick = () => ac('uGiris', false);
 document.querySelectorAll('.uKvkkAc').forEach(a => a.onclick = e => { e.preventDefault(); ac('uKvkk'); });
@@ -705,6 +772,7 @@ onAuthStateChanged(auth, async u => {
   ac('uGiris', false);
   const s = await get(ref(db, 'uye/' + u.uid)).catch(() => null);
   if (s && s.exists()) { benN = +s.val(); const kk = koltuk.get(benN) || (await get(ref(db, 'koltuk/' + benN))).val(); benAd = kk?.a; koltugumOldu(); }
+  else if (siteUid(u)) { await siteKoltukAl(u); }
   else { $('uGirisBtn').textContent = 'Koltuğunu al'; ac('uKoltuk'); setTimeout(() => $('uAd').focus(), 50); }
   yazmaDurumu(); mesajlariYenidenCiz(); kapiAuth = true; kapiDurum();
 });
@@ -755,7 +823,8 @@ $('uKoltukAl').onclick = async () => {
 
 /* ---------------- hesap ---------------- */
 function hesapAc() {
-  if (!benN) { ac('uKoltuk'); return; }
+  if (!benN) { if (siteUid(ben)) { siteKoltukAl(ben); return; } ac('uKoltuk'); return; }
+  { const site = siteUid(ben); $('uHesapSil').style.display = site ? 'none' : ''; $('uCikis').textContent = site ? 'Profilim' : 'Çıkış yap'; }
   const k = S.koltuklar[nIndeks(benN)], dl = S.dilim(k.t);
   $('uHesapAd').textContent = benAd || 'Hesabım';
   const hk = $('uHesapKoltuk'); hk.textContent = '';
@@ -769,7 +838,7 @@ function hesapAc() {
 }
 $('uHesapKapat').onclick = () => ac('uHesap', false);
 $('uKoltugumaGit').onclick = () => { ac('uHesap', false); if (benN) S.koltugaUc(nIndeks(benN)); };
-$('uCikis').onclick = async () => { ac('uHesap', false); await varlikBitir(); await signOut(auth); toast('Çıkış yapıldı. Koltuğun seni bekliyor.'); };
+$('uCikis').onclick = async () => { ac('uHesap', false); if (siteUid(ben)) { location.href = SITE.durum?.ben?.profil || '/'; return; } await varlikBitir(); await signOut(auth); toast('Çıkış yapıldı. Koltuğun seni bekliyor.'); };
 $('uHesapSil').onclick = async () => {
   if (!confirm('Adın, koltuğun ve hesabın kalıcı olarak silinecek. Emin misin?')) return;
   try {
@@ -976,8 +1045,19 @@ window.__DUELLO_ROZET = d => {
 };
 const yonetimEk = yonetimEkKur({kap: $('uYonEk'), AYAR, S, ayarYaz, serverTimestamp, toast});
 
-onValue(ref(db, 'ayar'), s => {
-  const v = s.val() || {}; kapiAyar = true;
+// Skorbord: maç modu açıkken yöneticinin elle girdiği canlı skor, yoksa sitedeki maç (saat, skor, dakika); kapalıyken yalnız sıradaki maça geri sayım.
+function macVerisi(fb) {
+  const mm = SITE.durum?.macModu;
+  if (!mm) return null;
+  if (!mm.acik) return mm.sonraki ? {canli: false, rakip: mm.sonraki.rakip, tarih: mm.sonraki.tarih} : null;
+  if (fb?.canli) return fb;
+  const m = mm.mac || mm.sonraki; if (!m) return fb || null;
+  const canli = !!mm.mac && m.durum === 'canli';
+  return {canli, rakip: m.rakip, tarih: m.tarih, ...(m.bjk !== null && m.durum !== 'once' ? {bjkSkor: m.bjk, rakipSkor: m.rakipSkor, dk: m.dk} : {})};
+}
+let sonAyar = null;
+function ayarIsle(s) {
+  sonAyar = s; const v = s.val() || {}; kapiAyar = true;
   YUKLENEN = Object.entries(v.parcalar || {}).filter(([, p]) => p && p.dosya && p.sure > 1).sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
   PARCA = Object.assign({}, SABIT_PARCA); for (const [k, p] of YUKLENEN) PARCA[k] = {ad: p.ad, dosya: p.dosya, sure: p.sure, yuklenen: true};
   AYAR.ortam = v.ortam || 'gunduz'; AYAR.duyuru = v.duyuru || ''; AYAR.sohbetKapali = v.sohbetKapali === true; AYAR.isci = v.isci !== false; AYAR.sulama = v.sulama !== false;
@@ -987,8 +1067,8 @@ onValue(ref(db, 'ayar'), s => {
   AYAR.gol = typeof v.efekt?.gol === 'number' ? v.efekt.gol : 0;
   AYAR.dalga = typeof v.efekt?.dalga === 'number' ? v.efekt.dalga : 0;
   AYAR.tekrar = typeof v.efekt?.tekrar === 'number' ? v.efekt.tekrar : 0; AYAR.tekrarMod = v.efekt?.tekrarMod === 'tam' ? 'tam' : 'ozet';
-  window.__SUNUCU_FARK = sunucuFark; window.__TEKRAR?.ayarla(AYAR.tekrar, AYAR.tekrarMod); // maç tekrarı: herkeste aynı anda (mac-tekrari.js)
-  AYAR.tifo = v.tifo || 'yok'; AYAR.mac = v.mac || null; AYAR.localar = v.localar || null;
+  window.__SUNUCU_FARK = sunucuFark; window.__TEKRAR?.ayarla(macAcik() ? AYAR.tekrar : 0, AYAR.tekrarMod); // maç tekrarı: herkeste aynı anda (mac-tekrari.js)
+  AYAR.tifo = v.tifo || 'yok'; AYAR.mac = macVerisi(v.mac); AYAR.localar = v.localar || null;
   AYAR.pankartlar = v.pankartlar || null;
 
   window.__EFEKT?.('fisek', AYAR.fisek);
@@ -1007,11 +1087,11 @@ onValue(ref(db, 'ayar'), s => {
   macRozetGuncelle(document.getElementById('macRozet'), AYAR.mac, aktifDuelloRozet);
   lokaSecDoldur();
 
-  // Canlı GOL şovu tetikleme (son 18 sn içinde geldiyse)
+  // Canlı GOL şovu tetikleme (son 18 sn içinde geldiyse). Maç modu kapalıyken maç şovları çalışmaz.
   const simdi = Date.now() + sunucuFark;
   if (AYAR.gol && AYAR.gol !== oncekiGol) {
     oncekiGol = AYAR.gol;
-    if (!ilkAyar || simdi - AYAR.gol < 15000) {
+    if (macAcik() && (!ilkAyar || simdi - AYAR.gol < 15000)) {
       S.golSovu?.(12000);
       if (benN) hareketBaslat('gol');
       for (const uid of cevrimici) { const n = uidN.get(uid); if (n && n !== benN) ziplat(n); }
@@ -1021,7 +1101,7 @@ onValue(ref(db, 'ayar'), s => {
   // Canlı Meksika dalgası tetikleme
   if (AYAR.dalga && AYAR.dalga !== oncekiDalga) {
     oncekiDalga = AYAR.dalga;
-    if (!ilkAyar || simdi - AYAR.dalga < 12000) {
+    if (macAcik() && (!ilkAyar || simdi - AYAR.dalga < 12000)) {
       dalgaT0.value = zaman.value;
       toast('🌊 Meksika dalgası başladı!', 3200);
     }
@@ -1030,8 +1110,9 @@ onValue(ref(db, 'ayar'), s => {
 
   sesUygula();
   $('uDuyuruYazi').textContent = AYAR.duyuru; ac('uDuyuru', !!AYAR.duyuru);
-  yazmaDurumu(); yonetimCiz();
-}, e => console.warn('ayar', e));
+  yazmaDurumu(); yonetimCiz(); macModuCiz();
+}
+onValue(ref(db, 'ayar'), ayarIsle, e => console.warn('ayar', e));
 
 setInterval(() => { if (AYAR.mac) macRozetGuncelle(document.getElementById('macRozet'), AYAR.mac); }, 1000);
 
@@ -1264,21 +1345,26 @@ function acilisYaz(durum, dugmeler) { $('acDurum') && ($('acDurum').textContent 
 let kapiSon = '';
 function kapiDurum() {
   if (stadaGirdi) return;
-  const hazir = kapiAuth && kapiAyar && (window.__CEVRE || performance.now() - kapiT0 > 15000);
+  const hazir = kapiAuth && kapiAyar && !SITE.bekliyor && !SITE.deniyor && (window.__CEVRE || performance.now() - kapiT0 > 15000);
   if (!hazir) { kapiSon = ''; return acilisYaz(!kapiAuth || !kapiAyar ? 'Tribünler açılıyor…' : 'Şehir yükleniyor…', []); }
   const bar = document.getElementById('acBar'); if (bar) bar.style.width = '100%';
   if (!KAPI) return stadaGir();
   const anahtar = (ben ? ben.uid : '-') + '|' + (benN || '-');
   if (anahtar === kapiSon) return; kapiSon = anahtar;
-  if (!ben) acilisYaz('Stada girmek için kayıt ol ya da giriş yap.', [['Kayıt ol / Giriş', () => { ac('uGiris'); }]]);
+  if (!ben && SITE.durum?.girdi && !SITE.durum?.kurulum) acilisYaz('Stadyum girişi kuruluyor; çok yakında 12. Adam hesabınla doğrudan gireceksin.', [['Eski stadyum hesabıyla gir', () => { ac('uGiris'); $('uEskiHesap').open = true; }, true]]);
+  else if (!ben) acilisYaz('Stada girmek için 12. Adam hesabınla giriş yap. Üye olan herkesin koltuğu hazır.', [['12. Adam ile giriş yap', () => { location.href = SITE.durum?.giris || '/'; }], ['Hesap aç', () => { location.href = SITE.durum?.kayit || '/register'; }, true], ['Eski stadyum hesabı', () => { ac('uGiris'); $('uEskiHesap').open = true; }, true]]);
+  else if (!benN && siteUid(ben)) acilisYaz('Koltuğun hazırlanıyor…', []);
   else if (!benN) acilisYaz('Son adım: koltuğunu al.', [['🪑 Koltuğumu al', () => { ac('uKoltuk'); setTimeout(() => $('uAd').focus(), 50); }], ['Çıkış yap', async () => { await signOut(auth); }, true]]);
+  else if (siteUid(ben) && SITE.giris?.etiket) acilisYaz(`Hoş geldin ${benAd || ''}! Koltuğun: ${SITE.giris.etiket}`, [['🏟 Stada gir', stadaGir]]);
   else acilisYaz(`Hoş geldin ${benAd || ''}! Koltuğun seni bekliyor.`, [['🏟 Stada gir', stadaGir]]);
 }
 setInterval(kapiDurum, 400);
 function stadaGir() {
   if (stadaGirdi) return; stadaGirdi = true;
   document.body.classList.remove('kapi'); const o = document.getElementById('acilis'); if (o) { o.classList.add('kapan'); setTimeout(() => o.remove(), 800); }
-  sesUygula();
+  sesUygula(); macModuCiz();
+  const hedefN = +new URLSearchParams(location.search).get('koltuk');
+  if (hedefN >= 1 && hedefN <= KOLTUK_SAY && hedefN !== benN) { setTimeout(() => S.koltugaUc(nIndeks(hedefN)), 900); return; }
   if (benN && !S.kameraOynadi) {
     S.cam.position.set(170, 130, 190); S.ctl.target.set(0, 8, 0); S.ctl.update();
     setTimeout(() => { if (!S.kameraOynadi && benN) S.yerim(nIndeks(benN)); }, 900);
@@ -1288,3 +1374,6 @@ function stadaGir() {
 window.__sesDurum = () => ({calıyor: !ses.paused, parca: sesK, sn: +ses.currentTime.toFixed(1), olmali: AYAR.ses ? sesKonum() : null});
 window.__UYELIK = {db, auth, koltuk, cevrimici, nIndeks, indeksN, get ben() { return ben; }, get benN() { return benN; }, FIG, get DUELLO() { return DUELLO; }};
 window.__UYELIK_HAZIR = true;
+// site bağı en sonda başlar (yukarıdaki tüm değişkenler hazır)
+siteYenile().finally(() => { SITE.bekliyor = false; kapiSon = ''; kapiDurum(); });
+setInterval(siteYenile, 60000);
