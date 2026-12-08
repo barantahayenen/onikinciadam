@@ -1509,7 +1509,7 @@ function dongu(t){ tusHareket(t);
   if(ctl.target.y<ZEMIN_Y) ctl.target.y=ZEMIN_Y; if(cam.position.y<ZEMIN_Y+1.2) cam.position.y=ZEMIN_Y+1.2;
   if(!ucusVeri&&!fp&&!PENALTI?.aktif){ if(yasakMi(cam.position)){ if(sonGecerli){ cam.position.copy(sonGecerli); ctl.update(); } } else (sonGecerli||(sonGecerli=new THREE.Vector3())).copy(cam.position); }
   { const n=THREE.MathUtils.clamp(cam.position.distanceTo(ctl.target)*0.012,0.1,4); if(Math.abs(n-cam.near)>0.02){ cam.near=n; cam.updateProjectionMatrix(); } } // uzaktan bakınca derinlik hassasiyeti: üst üste yüzeyler titremesin
-  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.30 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
+  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.31 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
 requestAnimationFrame(dongu);
 function koltugaUc(i){if(PENALTI.aktif)PENALTI.kapat(true); const k=koltuklar[i],p=ic(k.t),d=sira(k.kat,k.r).d; const g=window.__statGrubu.position.y;
   const yon=new THREE.Vector3(-p.nx,0,-p.nz); const goz=new THREE.Vector3(k.x,k.y+g+1.25,k.z);
@@ -1547,6 +1547,6 @@ window.__STAT={
 { let m='gunduz'; try{ m=localStorage.getItem('oa_ortam')||m; }catch(_){} window.__ORTAM(m); }
 window.__HAZIR=true; { const b=document.getElementById('acBar'); if(b) b.style.width='55%'; }
 </script>
-<script type="module" src="uyelik.js?v=21"></script>
+<script type="module" src="uyelik.js?v=22"></script>
 </body>
 </html>

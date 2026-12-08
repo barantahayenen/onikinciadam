@@ -729,8 +729,8 @@ async function siteYenile() {
 }
 
 /* ---------------- giriş ---------------- */
-$('uSiteGiris').onclick = () => { location.href = SITE.durum?.giris || '/'; };
-$('uSiteKayit').onclick = () => { location.href = SITE.durum?.kayit || '/register'; };
+$('uSiteGiris').onclick = () => siteyeGit(SITE.durum?.giris || '/');
+$('uSiteKayit').onclick = () => siteyeGit(SITE.durum?.kayit || '/register');
 $('uGirisBtn').onclick = () => { if (ben) { hesapAc(); } else ac('uGiris'); };
 $('uGirisKapat').onclick = () => ac('uGiris', false);
 document.querySelectorAll('.uKvkkAc').forEach(a => a.onclick = e => { e.preventDefault(); ac('uKvkk'); });
@@ -815,7 +815,7 @@ function hesapAc() {
 }
 $('uHesapKapat').onclick = () => ac('uHesap', false);
 $('uKoltugumaGit').onclick = () => { ac('uHesap', false); if (benN) S.koltugaUc(nIndeks(benN)); };
-$('uCikis').onclick = async () => { ac('uHesap', false); if (siteUid(ben)) { location.href = SITE.durum?.ben?.profil || '/'; return; } await varlikBitir(); await signOut(auth); toast('Çıkış yapıldı. Koltuğun seni bekliyor.'); };
+$('uCikis').onclick = async () => { ac('uHesap', false); if (siteUid(ben)) { siteyeGit(SITE.durum?.ben?.profil || '/'); return; } await varlikBitir(); await signOut(auth); toast('Çıkış yapıldı. Koltuğun seni bekliyor.'); };
 $('uHesapSil').onclick = async () => {
   if (!confirm('Adın, koltuğun ve hesabın kalıcı olarak silinecek. Emin misin?')) return;
   try {
@@ -1316,6 +1316,18 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && se
 
 /* ---------------- açılış kapısı ---------------- */
 const KAPI = !new URLSearchParams(location.search).has('kapisiz');
+const GOMULU = new URLSearchParams(location.search).has('gomulu') || window.top !== window; // sitenin içinde katman olarak açıldı
+// Uygulamada stat doğrudan sayfa olarak açıldıysa: yana sürükleme kamerayı çevirsin, uygulama sekmesi değişmesin
+if (!GOMULU && window.AdamKanal) { const kilit = () => { try { window.AdamKanal.postMessage('bolge:[[0,0,100000,100000]]'); window.AdamKanal.postMessage('yatay:1'); window.AdamKanal.postMessage('stadyum:1'); } catch (e) {} }; kilit(); setInterval(kilit, 1500); }
+const siteyeGit = adres => { try { (GOMULU ? window.top : window).location.href = adres; } catch (e) { location.href = adres; } };
+function kapiSayac() { // stat kapısı kapalıyken açılışa kalan süre
+  const mm = SITE.durum?.macModu, t = +mm?.kapiAcilis || 0;
+  if (!t) return mm?.mod === 'kapali' ? 'Stat şu an kapalı. Maç günü kapılar açılınca burada olacaksın.' : 'Stat şu an kapalı. Kapılar maç günü, maçtan 1 saat önce açılır.';
+  let k = Math.max(0, t - Math.floor(Date.now() / 1000));
+  const g = Math.floor(k / 86400); k %= 86400; const sa = Math.floor(k / 3600); k %= 3600; const dk = Math.floor(k / 60), sn = k % 60;
+  const sure = g ? `${g} gün ${sa} sa ${dk} dk` : sa ? `${sa} sa ${dk} dk ${sn} sn` : `${dk} dk ${sn} sn`;
+  return `Kapılar ${mm.sonraki?.ad ? mm.sonraki.ad + ' maçından' : 'maçtan'} 1 saat önce açılır · ${sure}`;
+}
 let stadaGirdi = false, kapiAuth = false, kapiAyar = false, kapiT0 = performance.now();
 function acilisYaz(durum, dugmeler) { $('acDurum') && ($('acDurum').textContent = durum); const d = document.getElementById('acDug'); if (!d) return;
   d.textContent = ''; for (const [ad, fn, ikinci] of dugmeler) { const b = document.createElement('button'); b.textContent = ad; if (ikinci) b.className = 'ikinci'; b.onclick = fn; d.appendChild(b); d.appendChild(document.createElement('br')); } }
@@ -1326,13 +1338,17 @@ function kapiDurum() {
   if (!hazir) { kapiSon = ''; return acilisYaz(!kapiAuth || !kapiAyar ? 'Tribünler açılıyor…' : 'Şehir yükleniyor…', []); }
   const bar = document.getElementById('acBar'); if (bar) bar.style.width = '100%';
   if (!KAPI) return stadaGir();
-  const anahtar = (ben ? ben.uid : '-') + '|' + (benN || '-');
+  const kapali = !macAcik() && !yonetici;
+  const ka = +SITE.durum?.macModu?.kapiAcilis || 0; // açılış anı geldiyse beklemeden yeniden sor
+  if (kapali && ka && Date.now() / 1000 >= ka && Date.now() - (SITE.sonSoru || 0) > 15000) { SITE.sonSoru = Date.now(); siteYenile(); }
+  const anahtar = (ben ? ben.uid : '-') + '|' + (benN || '-') + '|' + (kapali ? kapiSayac() : macAcik() ? 'acik' : 'yon');
   if (anahtar === kapiSon) return; kapiSon = anahtar;
   if (!ben && SITE.durum?.girdi && !SITE.durum?.kurulum) acilisYaz('Stadyum girişi kuruluyor; çok yakında 12. Adam hesabınla doğrudan gireceksin.', []);
-  else if (!ben) acilisYaz('Stada girmek için 12. Adam hesabınla giriş yap. Üye olan herkesin koltuğu hazır.', [['12. Adam ile giriş yap', () => { location.href = SITE.durum?.giris || '/'; }], ['Hesap aç', () => { location.href = SITE.durum?.kayit || '/register'; }, true]]);
+  else if (!ben) acilisYaz('Stada girmek için 12. Adam hesabınla giriş yap. Üye olan herkesin koltuğu hazır.', [['12. Adam ile giriş yap', () => siteyeGit(SITE.durum?.giris || '/')], ['Hesap aç', () => siteyeGit(SITE.durum?.kayit || '/register'), true]]);
   else if (!benN && siteUid(ben)) acilisYaz('Koltuğun hazırlanıyor…', []);
   else if (!benN) acilisYaz('Son adım: koltuğunu al.', [['🪑 Koltuğumu al', () => { ac('uKoltuk'); setTimeout(() => $('uAd').focus(), 50); }], ['Çıkış yap', async () => { await signOut(auth); }, true]]);
-  else if (siteUid(ben) && SITE.giris?.etiket) acilisYaz(`Hoş geldin ${benAd || ''}! Koltuğun: ${SITE.giris.etiket}`, [['🏟 Stada gir', stadaGir]]);
+  else if (kapali) acilisYaz(kapiSayac() + (SITE.giris?.etiket ? ' · Koltuğun hazır: ' + SITE.giris.etiket : ''), GOMULU ? [] : [["← 12. Adam'a dön", () => siteyeGit('/'), true]]);
+  else if (siteUid(ben) && SITE.giris?.etiket) acilisYaz((macAcik() ? '' : 'Kapılar kapalı, yönetici olarak giriyorsun. ') + `Hoş geldin ${benAd || ''}! Koltuğun: ${SITE.giris.etiket}`, [['🏟 Stada gir', stadaGir]]);
   else acilisYaz(`Hoş geldin ${benAd || ''}! Koltuğun seni bekliyor.`, [['🏟 Stada gir', stadaGir]]);
 }
 setInterval(kapiDurum, 400);
