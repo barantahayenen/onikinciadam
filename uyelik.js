@@ -1,7 +1,7 @@
 // 12. Adam — üyelik, koltuk, çevrimiçi göstergesi, canlı sohbet, şov senkronizasyonu ve topluluk/gelir özellikleri (Firebase RTDB + Auth)
 // Yapı ve kurallar: isler/bjk_stadyum/firebase/ (database.rules.json). ?emu=1 → yalnızca localhost emülatörü.
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import {getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
+import {getAuth, onAuthStateChanged,
   signInWithCustomToken, signOut, deleteUser,
   connectAuthEmulator, browserLocalPersistence, setPersistence} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {getDatabase, ref, onValue, onChildAdded, onChildRemoved, onChildChanged, get, update, set, remove, push,
@@ -18,7 +18,6 @@ const firebaseConfig = {
   "messagingSenderId": "678761783635",
   "appId": "1:678761783635:web:bc26e6b8defdfc8a0a41a6"
 };
-const YONETICI_EPOSTA = 'baranyenenofficial@gmail.com';
 
 /* ---------------- stil + arayüz ---------------- */
 const css = `
@@ -151,10 +150,6 @@ kok.innerHTML = `
   <h3>12. Adam hesabınla gir</h3><p>Stattaki koltuğun 12. Adam hesabına bağlı: siteye üye olan herkesin koltuğu hazır. Ayrıca kayıt yok.</p>
   <button id="uSiteGiris" class="ana" style="width:100%">12. Adam ile giriş yap</button>
   <button id="uSiteKayit" style="width:100%;margin-top:6px">Hesap aç (ücretsiz)</button>
-  <details id="uEskiHesap" style="margin-top:10px;display:none"><summary style="cursor:pointer;opacity:.7;font-size:12px">Yönetici girişi</summary>
-  <button id="uGoogle" style="width:100%;margin-top:8px">Google ile devam et</button>
-  <div class="hata" id="uGirisHata"></div>
-  </details>
   <p style="margin-top:10px"><a href="#" class="uKvkkAc">Gizlilik / KVKK</a></p>
   <button id="uGirisKapat" style="width:100%;margin-top:4px">Vazgeç</button>
 </div></div>
@@ -693,7 +688,7 @@ async function siteBagla() {
   if (!d) return;
   if (siteUid(u) && (!d.girdi || u.uid !== d.ben?.uid)) { await varlikBitir(); await signOut(auth); return siteBagla(); } // siteden çıkmış ya da başka hesap
   if (!d.girdi || !d.kurulum || SITE.deniyor) return;
-  if (u && (u.uid === d.ben?.uid || (u.email === YONETICI_EPOSTA && u.emailVerified))) return; // yönetici kendi Google hesabıyla kalabilir
+  if (u && u.uid === d.ben?.uid) return;
   SITE.deniyor = true;
   try { SITE.giris = await siteIstek('giris'); await signInWithCustomToken(auth, SITE.giris.token); }
   catch (e) { console.warn('site girişi', e); toast(String(e.message || e).replace('Firebase: ', ''), 4000); }
@@ -744,23 +739,12 @@ const HATA = {'auth/invalid-email': 'E-posta geçersiz.', 'auth/missing-password
   'auth/email-already-in-use': 'Bu e-posta zaten kayıtlı; Giriş yap\'a bas.', 'auth/invalid-credential': 'E-posta ya da şifre yanlış.', 'auth/user-not-found': 'Bu e-postayla kayıt yok.',
   'auth/wrong-password': 'Şifre yanlış.', 'auth/too-many-requests': 'Çok deneme oldu, biraz bekle.', 'auth/popup-closed-by-user': 'Pencere kapandı.', 'auth/network-request-failed': 'Bağlantı yok.'};
 const hataYaz = (id, e) => { $(id).textContent = HATA[e?.code] || (e?.message || String(e)).replace('Firebase: ', ''); };
-$('uGoogle').onclick = async () => {
-  $('uGirisHata').textContent = '';
-  const p = new GoogleAuthProvider(); p.setCustomParameters({prompt: 'select_account'});
-  try { await signInWithPopup(auth, p); }
-  catch (e) {
-    if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) { await signInWithRedirect(auth, p); return; }
-    hataYaz('uGirisHata', e);
-  }
-};
-getRedirectResult(auth).catch(e => hataYaz('uGirisHata', e));
-if (new URLSearchParams(location.search).has('yonetici')) $('uEskiHesap').style.display = ''; // yalnız yönetici Google girişi
 
 onAuthStateChanged(auth, async u => {
   await varlikBitir();
   ben = u; benN = null; benAd = null; benYenile();
-  yonetici = !!(u && u.email === YONETICI_EPOSTA && u.emailVerified); yonetimDurum();
-  if (u && !siteUid(u) && !yonetici) { await signOut(auth); toast('Eski stadyum hesapları kapatıldı. 12. Adam hesabınla gir; koltuğun hazır.', 6000); return; }
+  yonetici = !!(u && siteUid(u) && (await u.getIdTokenResult().catch(() => null))?.claims?.yonetici === true); yonetimDurum(); // site yöneticisi = stadyum yöneticisi
+  if (u && !siteUid(u)) { await signOut(auth); toast('Eski stadyum hesapları kapatıldı. 12. Adam hesabınla gir; koltuğun hazır.', 6000); return; }
   if (!u) { $('uGirisBtn').textContent = 'Kayıt ol / Giriş'; yazmaDurumu(); mesajlariYenidenCiz(); kapiAuth = true; kapiDurum(); if (stadaGirdi && KAPI) location.reload(); return; }
   ac('uGiris', false);
   const s = await get(ref(db, 'uye/' + u.uid)).catch(() => null);
