@@ -2,7 +2,7 @@
 // Yapı ve kurallar: isler/bjk_stadyum/firebase/ (database.rules.json). ?emu=1 → yalnızca localhost emülatörü.
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
-  createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithCustomToken, sendPasswordResetEmail, signOut, deleteUser,
+  signInWithCustomToken, signOut, deleteUser,
   connectAuthEmulator, browserLocalPersistence, setPersistence} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {getDatabase, ref, onValue, onChildAdded, onChildRemoved, onChildChanged, get, update, set, remove, push,
   runTransaction, onDisconnect, serverTimestamp, query, orderByChild, limitToLast, connectDatabaseEmulator} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
@@ -151,14 +151,9 @@ kok.innerHTML = `
   <h3>12. Adam hesabınla gir</h3><p>Stattaki koltuğun 12. Adam hesabına bağlı: siteye üye olan herkesin koltuğu hazır. Ayrıca kayıt yok.</p>
   <button id="uSiteGiris" class="ana" style="width:100%">12. Adam ile giriş yap</button>
   <button id="uSiteKayit" style="width:100%;margin-top:6px">Hesap aç (ücretsiz)</button>
-  <details id="uEskiHesap" style="margin-top:10px"><summary style="cursor:pointer;opacity:.7;font-size:12px">Eski stadyum hesabıyla gir (yalnız önceden kaydolanlar)</summary>
+  <details id="uEskiHesap" style="margin-top:10px;display:none"><summary style="cursor:pointer;opacity:.7;font-size:12px">Yönetici girişi</summary>
   <button id="uGoogle" style="width:100%;margin-top:8px">Google ile devam et</button>
-  <div class="u-ayrac">ya da e-posta</div>
-  <input id="uEposta" type="email" placeholder="E-posta" autocomplete="email">
-  <input id="uSifre" type="password" placeholder="Şifre (en az 6 karakter)" autocomplete="current-password">
   <div class="hata" id="uGirisHata"></div>
-  <div class="satir"><button id="uEGiris" class="ana">Giriş yap</button><button id="uEKayit" style="display:none">Kayıt ol</button></div>
-  <p style="margin-top:10px"><a href="#" id="uSifreUnut">Şifremi unuttum</a></p>
   </details>
   <p style="margin-top:10px"><a href="#" class="uKvkkAc">Gizlilik / KVKK</a></p>
   <button id="uGirisKapat" style="width:100%;margin-top:4px">Vazgeç</button>
@@ -194,7 +189,7 @@ kok.innerHTML = `
 <div class="u-modal" id="uKvkk"><div class="u-kutu">
   <h3>Aydınlatma metni (KVKK)</h3>
   <p><b>12. Adam hesabınla girersen</b> stadyuma yalnız kullanıcı adın ve koltuk numaran gider; e-posta ya da şifren gitmez. Koltuğun site hesabına bağlıdır, site hesabını silersen koltuğun da boşalır.</p>
-  <p><b>Eski stadyum hesabı:</b> giriş için e-posta adresin (Google ile girersen Google hesabının e-postası) ve senin yazdığın görünen ad. Sohbete yazdığın mesajlar, sitede olup olmadığın bilgisi ve siteye son giriş/çıkış zamanın (yalnız yönetici görür).</p>
+  <p><b>Eski stadyum hesapları:</b> kapatıldı; bu hesapların koltuk ve kimlik kayıtları silindi.</p>
   <p><b>Ne için?</b> Sana bir koltuk vermek, adını tribünde ve sohbette göstermek, sohbeti küfür/spam'den korumak. E-posta adresin sitede kimseye gösterilmez.</p>
   <p><b>Nerede?</b> Google Firebase (Avrupa sunucuları). Üçüncü kişilerle paylaşılmaz, satılmaz, reklam için kullanılmaz.</p>
   <p><b>Haklarının hepsi sende:</b> "Hesabım → Hesabımı ve koltuğumu sil" ile adın, koltuğun ve hesabın anında silinir. Sorular: Instagram'da @onikinnciadam sayfasına mesaj.</p>
@@ -759,15 +754,13 @@ $('uGoogle').onclick = async () => {
   }
 };
 getRedirectResult(auth).catch(e => hataYaz('uGirisHata', e));
-$('uEGiris').onclick = async () => { $('uGirisHata').textContent = ''; try { await signInWithEmailAndPassword(auth, $('uEposta').value.trim(), $('uSifre').value); } catch (e) { hataYaz('uGirisHata', e); } };
-$('uEKayit').onclick = async () => { $('uGirisHata').textContent = ''; try { await createUserWithEmailAndPassword(auth, $('uEposta').value.trim(), $('uSifre').value); } catch (e) { hataYaz('uGirisHata', e); } };
-$('uSifreUnut').onclick = async e => { e.preventDefault(); const em = $('uEposta').value.trim(); if (!em) { $('uGirisHata').textContent = 'Önce e-postanı yaz.'; return; }
-  try { await sendPasswordResetEmail(auth, em); $('uGirisHata').textContent = 'Şifre sıfırlama bağlantısı gönderildi.'; } catch (er) { hataYaz('uGirisHata', er); } };
+if (new URLSearchParams(location.search).has('yonetici')) $('uEskiHesap').style.display = ''; // yalnız yönetici Google girişi
 
 onAuthStateChanged(auth, async u => {
   await varlikBitir();
   ben = u; benN = null; benAd = null; benYenile();
   yonetici = !!(u && u.email === YONETICI_EPOSTA && u.emailVerified); yonetimDurum();
+  if (u && !siteUid(u) && !yonetici) { await signOut(auth); toast('Eski stadyum hesapları kapatıldı. 12. Adam hesabınla gir; koltuğun hazır.', 6000); return; }
   if (!u) { $('uGirisBtn').textContent = 'Kayıt ol / Giriş'; yazmaDurumu(); mesajlariYenidenCiz(); kapiAuth = true; kapiDurum(); if (stadaGirdi && KAPI) location.reload(); return; }
   ac('uGiris', false);
   const s = await get(ref(db, 'uye/' + u.uid)).catch(() => null);
@@ -1351,8 +1344,8 @@ function kapiDurum() {
   if (!KAPI) return stadaGir();
   const anahtar = (ben ? ben.uid : '-') + '|' + (benN || '-');
   if (anahtar === kapiSon) return; kapiSon = anahtar;
-  if (!ben && SITE.durum?.girdi && !SITE.durum?.kurulum) acilisYaz('Stadyum girişi kuruluyor; çok yakında 12. Adam hesabınla doğrudan gireceksin.', [['Eski stadyum hesabıyla gir', () => { ac('uGiris'); $('uEskiHesap').open = true; }, true]]);
-  else if (!ben) acilisYaz('Stada girmek için 12. Adam hesabınla giriş yap. Üye olan herkesin koltuğu hazır.', [['12. Adam ile giriş yap', () => { location.href = SITE.durum?.giris || '/'; }], ['Hesap aç', () => { location.href = SITE.durum?.kayit || '/register'; }, true], ['Eski stadyum hesabı', () => { ac('uGiris'); $('uEskiHesap').open = true; }, true]]);
+  if (!ben && SITE.durum?.girdi && !SITE.durum?.kurulum) acilisYaz('Stadyum girişi kuruluyor; çok yakında 12. Adam hesabınla doğrudan gireceksin.', []);
+  else if (!ben) acilisYaz('Stada girmek için 12. Adam hesabınla giriş yap. Üye olan herkesin koltuğu hazır.', [['12. Adam ile giriş yap', () => { location.href = SITE.durum?.giris || '/'; }], ['Hesap aç', () => { location.href = SITE.durum?.kayit || '/register'; }, true]]);
   else if (!benN && siteUid(ben)) acilisYaz('Koltuğun hazırlanıyor…', []);
   else if (!benN) acilisYaz('Son adım: koltuğunu al.', [['🪑 Koltuğumu al', () => { ac('uKoltuk'); setTimeout(() => $('uAd').focus(), 50); }], ['Çıkış yap', async () => { await signOut(auth); }, true]]);
   else if (siteUid(ben) && SITE.giris?.etiket) acilisYaz(`Hoş geldin ${benAd || ''}! Koltuğun: ${SITE.giris.etiket}`, [['🏟 Stada gir', stadaGir]]);
