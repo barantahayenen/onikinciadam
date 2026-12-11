@@ -49,7 +49,7 @@ html,body{margin:0;height:100%;background:#8fb6e0;overflow:hidden;font-family:sy
 </style>
 </head>
 <body class="kapi">
-<div id="acilis"><div><img src="arma.png" alt=""><h1>12. ADAM</h1><div class="alt1">Beşiktaş Stadyumu · sanal tribün</div><p id="acDurum">Stat hazırlanıyor…</p><div class="ac-bar"><i id="acBar"></i></div><div id="acDug"></div></div></div>
+<div id="acilis"><div><img src="arma.png" alt=""><h1>12. ADAM</h1><div class="alt1">Stadyum</div><p id="acDurum">Stat hazırlanıyor…</p><div class="ac-bar"><i id="acBar"></i></div><div id="acDug"></div></div></div>
 <canvas id="c"></canvas>
 <div class="panel">
   <div class="kart"><b id="kap">0</b> koltuk · <span id="detay"></span></div>
@@ -124,11 +124,11 @@ const AYAR={
 const cv=document.getElementById('c');
 const MOBIL=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 const KALITE=url.get('kalite')||(MOBIL?'orta':'yuksek'); // dusuk: gölgesiz · orta: 2048 gölge · yuksek: 4096 gölge
-let PR=Math.min(devicePixelRatio,KALITE==='dusuk'?1.25:2);
-const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true});
+let PR=Math.min(devicePixelRatio,(KALITE==='dusuk'||(MOBIL&&!url.has('kalite')))?1.25:2); // 12adam-hiz: telefonda 1.25 (2 ile 2,5 kat piksel)
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false}); // 12adam-hiz: kare tutma yok; story karti icin window.__adamKare
 renderer.setPixelRatio(PR);
 renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=0.5;
-renderer.shadowMap.enabled=KALITE!=='dusuk'; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false;
+renderer.shadowMap.enabled=KALITE!=='dusuk'; renderer.shadowMap.type=MOBIL?THREE.PCFShadowMap:THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate=false;
 const scene=new THREE.Scene();
 const GUNES_YON=new THREE.Vector3(-0.55,0.62,-0.56).normalize(); // öğleden sonra, batı-güneybatıdan
 function gokKur(){const sky=new Sky(); sky.scale.setScalar(8000); const u=sky.material.uniforms;
@@ -148,7 +148,7 @@ ctl.touches={ONE:THREE.TOUCH.ROTATE, TWO:THREE.TOUCH.DOLLY_PAN};
 scene.add(new THREE.HemisphereLight(0xdfeaff,0x6f6a5c,0.55));
 const gunes=new THREE.DirectionalLight(0xfff1dc,3.2); gunes.position.copy(GUNES_YON).multiplyScalar(400); scene.add(gunes); scene.add(gunes.target);
 {const sc=gunes.shadow.camera; sc.left=-175; sc.right=175; sc.top=175; sc.bottom=-175; sc.near=50; sc.far=900;
- const ms=KALITE==='yuksek'?4096:2048; gunes.shadow.mapSize.set(ms,ms); gunes.shadow.bias=-0.0004; gunes.shadow.normalBias=0.35; gunes.castShadow=renderer.shadowMap.enabled;}
+ const ms=KALITE==='yuksek'?4096:(MOBIL?1024:2048); gunes.shadow.mapSize.set(ms,ms); gunes.shadow.bias=-0.0004; gunes.shadow.normalBias=0.35; gunes.castShadow=renderer.shadowMap.enabled;}
 
 /* ============ geometri ============ */
 const A=AYAR.saha.boy/2+AYAR.kaleArasi, B=AYAR.saha.en/2+AYAR.tacArasi;
@@ -260,7 +260,9 @@ function koltukRengi(k,i){
   return AYAR.renk.altBeyaz;
 }
 const KG=Math.min(0.44,KOLTUK_ARA-0.045); // koltuk eni: aralarında ~4–5 cm boşluk
-const koltukGeo=(()=>{const a=new THREE.BoxGeometry(KG,0.08,0.40);a.translate(0,0.42,0);const b=new THREE.BoxGeometry(KG,0.42,0.07);b.translate(0,0.63,-0.19);return mergeGeometries([a,b]);})();
+const koltukGeo=(()=>{const a=new THREE.BoxGeometry(KG,0.08,0.40);a.translate(0,0.42,0);const b=new THREE.BoxGeometry(KG,0.42,0.07);b.translate(0,0.63,-0.19);
+  // 12adam-perf: alt yüzler (minderin altı, sırtın minder içinde kalan tabanı) hiç görünmez: koltuk başına 24 → 20 üçgen
+  for(const k of [a,b]){const ix=Array.from(k.index.array); ix.splice(18,6); k.setIndex(ix);} return mergeGeometries([a,b]);})();
 const koltukMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.45,metalness:0});
 // v0.14: koltuk kenarlarında ince koyu çizgi (yakında keskin, uzakta ortalamaya yumuşar: titreme yok)
 koltukMat.onBeforeCompile=sh=>{
@@ -1509,8 +1511,10 @@ function dongu(t){ tusHareket(t);
   if(ctl.target.y<ZEMIN_Y) ctl.target.y=ZEMIN_Y; if(cam.position.y<ZEMIN_Y+1.2) cam.position.y=ZEMIN_Y+1.2;
   if(!ucusVeri&&!fp&&!PENALTI?.aktif){ if(yasakMi(cam.position)){ if(sonGecerli){ cam.position.copy(sonGecerli); ctl.update(); } } else (sonGecerli||(sonGecerli=new THREE.Vector3())).copy(cam.position); }
   { const n=THREE.MathUtils.clamp(cam.position.distanceTo(ctl.target)*0.012,0.1,4); if(Math.abs(n-cam.near)>0.02){ cam.near=n; cam.updateProjectionMatrix(); } } // uzaktan bakınca derinlik hassasiyeti: üst üste yüzeyler titremesin
-  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.31 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')){PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
-requestAnimationFrame(dongu);
+  for(const f of window.__KARE_IC)f(t); for(const f of window.__KARE)f(t);renderer.render(scene,cam);fn++;if(t-fz>1000){fe.textContent=fn+' fps · v0.32 · '+KALITE;if(fn<28&&PR>1.0&&!url.has('kalite')&&!window.__prDustu){window.__prDustu=1;PR=Math.max(1,PR-0.25);renderer.setPixelRatio(PR);boyut();}fz=t;fn=0;}requestAnimationFrame(dongu);}
+/* 12adam-hiz (11 Ara): golgelendiriciler ilk karede tek seferde derlenirken sayfa 5-8 sn donuyordu. Once parcali derle. */
+window.__adamKare=()=>renderer.render(scene,cam);
+(async()=>{try{if(renderer.compileAsync)await renderer.compileAsync(scene,cam);}catch(e){} requestAnimationFrame(dongu);})();
 function koltugaUc(i){if(PENALTI.aktif)PENALTI.kapat(true); const k=koltuklar[i],p=ic(k.t),d=sira(k.kat,k.r).d; const g=window.__statGrubu.position.y;
   const yon=new THREE.Vector3(-p.nx,0,-p.nz); const goz=new THREE.Vector3(k.x,k.y+g+1.25,k.z);
   const tc=goz.clone().addScaledVector(yon,-0.4), tt=goz.clone().addScaledVector(yon,30).setY(g+2); kusBtn.style.display='block'; ucusGit(tt,tc,1800,8); biletGoster(i);}
@@ -1547,6 +1551,6 @@ window.__STAT={
 { let m='gunduz'; try{ m=localStorage.getItem('oa_ortam')||m; }catch(_){} window.__ORTAM(m); }
 window.__HAZIR=true; { const b=document.getElementById('acBar'); if(b) b.style.width='55%'; }
 </script>
-<script type="module" src="uyelik.js?v=22"></script>
+<script type="module" src="uyelik.js?v=23"></script>
 </body>
 </html>

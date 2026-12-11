@@ -998,6 +998,7 @@ $('uSahaIsikBtn').onclick = () => {
 };
 $('uStoryBtn').onclick = () => {
   const kBil = benN ? (() => { const k = S.koltuklar[nIndeks(benN)], dl = S.dilim(k.t); return {tribun: dl.ad, kat: k.kat === 1 ? 'Alt' : 'Üst', blok: k.blok, sira: k.sira, no: k.no}; })() : null;
+  try { window.__adamKare && window.__adamKare(); } catch (e) {} // 12adam-hiz: preserveDrawingBuffer kapali; kopyadan once ciz
   storyKartiIndir({canvas: document.getElementById('c'), mac: AYAR.mac, koltukBilgi: kBil, benAd, armaSrc: 'arma.png', onBildir: toast});
 };
 function araListele() {

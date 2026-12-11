@@ -1,6 +1,7 @@
 // 12. Adam — 5 VIP cam loca, tribün karton koreografisi (tifo), stadyum atmosfer efektleri ve penaltı mini oyunu
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const VARSAYILAN_LOCALAR = [
   { id: 'loca1', aci: 246, ad: 'Loca 1 · Çarşı', sahip: 'Çarşı Tribünü', slogan: 'HALKIN TAKIMI', renk: '#e30a17' },
@@ -43,10 +44,12 @@ export function localarKur({ scene, ic, nokta, serit, bantMat, UST_D0, BANT_Y0, 
     g.position.set(cx, y0, cz);
     g.quaternion.setFromRotationMatrix(basis);
 
+    const kutular = []; // 12adam-perf: loca kutuları sonda malzeme başına tek parçaya birleşir (~75 çizim → ~12)
     const kut = (w, h, d, m, x, y, z) => {
       const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
       o.position.set(x, y, z);
       g.add(o);
+      kutular.push(o);
       return o;
     };
 
@@ -86,6 +89,13 @@ export function localarKur({ scene, ic, nokta, serit, bantMat, UST_D0, BANT_Y0, 
     const KOL = [-3.0, -1.5, 0, 1.5, 3.0];
     for (const [z, y] of SIRA) for (const x of KOL) koltukKoy(x, y, z);
     kut(0.9, 0.06, 0.5, sehpaM, 0, 0.75, 2.15);
+    {
+      const gruplar = new Map();
+      for (const o of kutular) { o.updateMatrix(); const gg = o.geometry.clone().applyMatrix4(o.matrix); (gruplar.get(o.material) || gruplar.set(o.material, []).get(o.material)).push(gg); }
+      for (const [m, liste] of gruplar) g.add(new THREE.Mesh(mergeGeometries(liste), m));
+      // koltuk minderi/sırtı tıklama için görünmez kalır (ışın görünmezleri de yakalar); diğerleri çıkar
+      for (const o of kutular) { if (o.userData.locaKoltuk) o.visible = false; else { g.remove(o); o.geometry.dispose(); } }
+    }
 
     const ekC = document.createElement('canvas');
     ekC.width = 512; ekC.height = 256;
